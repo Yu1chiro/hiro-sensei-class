@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quiz — Hiro Sensei Class</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  body{font-family:ui-rounded,"Hiragino Maru Gothic ProN","Segoe UI",system-ui,sans-serif;
+    background:linear-gradient(145deg,#fdf2f8,#eef2ff 50%,#ecfeff);min-height:100vh;color:#3f3d56}
+  .clay{background:rgba(255,255,255,.86);border-radius:2rem;
+    box-shadow:14px 14px 30px rgba(148,140,190,.28),-10px -10px 24px rgba(255,255,255,.95),
+    inset 3px 3px 8px rgba(255,255,255,.95),inset -4px -4px 10px rgba(196,181,253,.28)}
+  .clay-btn{border-radius:9999px;box-shadow:6px 6px 14px rgba(148,140,190,.35),-4px -4px 10px #fff,
+    inset 2px 2px 5px rgba(255,255,255,.8),inset -3px -3px 6px rgba(0,0,0,.08);transition:.18s}
+  .clay-btn:hover:not(:disabled){transform:translateY(-2px)} .clay-btn:disabled{opacity:.45}
+  .clay-input{width:100%;background:#f8f7ff;border:none;border-radius:1.25rem;padding:.95rem 1.1rem;
+    font-weight:600;outline:none;box-shadow:inset 4px 4px 9px rgba(167,139,250,.28),inset -4px -4px 9px #fff}
+  .clay-input:focus{box-shadow:inset 4px 4px 9px rgba(167,139,250,.28),inset -4px -4px 9px #fff,0 0 0 3px #ddd6fe}
+
+  /* ===== Anti-copy selama ujian ===== */
+  .no-copy{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .no-copy img{pointer-events:none;-webkit-user-drag:none}
+
+  /* ===== Tipografi hasil Quill: rapi, lega, sesuai rich editor ===== */
+  .rich-content{font-size:1.08rem;line-height:1.85;word-break:break-word;overflow-wrap:anywhere;white-space:normal}
+  .rich-content p{margin:0 0 .85em}.rich-content p:last-child{margin-bottom:0}
+  .rich-content h1{font-size:1.7em;font-weight:900;line-height:1.35;margin:.4em 0 .6em}
+  .rich-content h2{font-size:1.4em;font-weight:900;line-height:1.4;margin:.4em 0 .6em}
+  .rich-content h3{font-size:1.18em;font-weight:800;line-height:1.45;margin:.4em 0 .55em}
+  .rich-content ul{list-style:disc;padding-left:1.5em;margin:0 0 .85em}
+  .rich-content ol{list-style:decimal;padding-left:1.5em;margin:0 0 .85em}
+  .rich-content li{margin:.25em 0}
+  .rich-content blockquote{border-left:5px solid #c4b5fd;background:#f5f3ff;border-radius:0 1rem 1rem 0;
+    padding:.7em 1em;margin:0 0 .85em;color:#5b5675}
+  .rich-content pre{background:#2e2a4f;color:#ede9fe;border-radius:1rem;padding:1em;overflow-x:auto;
+    font-size:.9em;line-height:1.6;margin:0 0 .85em;white-space:pre-wrap}
+  .rich-content code{background:#ede9fe;border-radius:.4rem;padding:.1em .35em;font-size:.92em}
+  .rich-content pre code{background:transparent;padding:0}
+  .rich-content img{max-width:100%;height:auto;border-radius:1.1rem;margin:.5em auto;display:block}
+  .rich-content a{color:#7c3aed;text-decoration:underline}
+  .rich-content table{width:100%;border-collapse:collapse;margin:0 0 .85em}
+  .rich-content td,.rich-content th{border:1px solid #ddd6fe;padding:.5em .7em}
+  .rich-content .ql-align-center{text-align:center}.rich-content .ql-align-right{text-align:right}
+  .rich-content .ql-align-justify{text-align:justify}
+  .rich-content .ql-size-small{font-size:.8em}.rich-content .ql-size-large{font-size:1.35em}
+  .rich-content .ql-size-huge{font-size:1.8em}
+  ruby rt{font-size:.55em;color:#8b85b8}
+
+  .option-btn{width:100%;text-align:left;border-radius:1.4rem;padding:1rem 1.1rem;background:#fbfaff;
+    box-shadow:6px 6px 14px rgba(167,139,250,.20),-4px -4px 10px #fff,
+    inset 2px 2px 5px #fff,inset -3px -3px 7px rgba(196,181,253,.25);transition:.16s}
+  .option-btn:hover{transform:translateY(-2px)}
+  .option-btn.selected{background:linear-gradient(135deg,#ede9fe,#fce7f3);
+    box-shadow:0 0 0 3px #a78bfa,6px 6px 14px rgba(167,139,250,.30),inset 2px 2px 5px #fff}
+  .option-letter{width:2.3rem;height:2.3rem;flex:none;border-radius:9999px;display:flex;align-items:center;
+    justify-content:center;font-weight:900;background:#ede9fe;color:#7c3aed}
+  .option-btn.selected .option-letter{background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff}
+
+  .nav-dot{width:2.35rem;height:2.35rem;border-radius:9999px;font-weight:800;font-size:.85rem;
+    background:#fff;color:#8b85b8;box-shadow:4px 4px 9px rgba(148,140,190,.28),inset 2px 2px 4px #fff}
+  .nav-dot.answered{background:#d1fae5;color:#047857}
+  .nav-dot.current{box-shadow:0 0 0 3px #a78bfa,4px 4px 9px rgba(148,140,190,.28)}
+
+  #toastWrap{position:fixed;top:1rem;right:1rem;z-index:9999;display:flex;flex-direction:column;gap:.6rem;max-width:min(92vw,360px)}
+  .toast{border-radius:1.25rem;padding:.85rem 1rem;font-size:.9rem;font-weight:600;
+    box-shadow:10px 10px 24px rgba(100,90,150,.30),inset 2px 2px 6px rgba(255,255,255,.9);animation:toastIn .25s ease both}
+  .toast.success{background:#d1fae5}.toast.error{background:#ffe4e6}.toast.info{background:#dbeafe}
+  @keyframes toastIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+
+  /* ===== Sertifikat portrait gaya lembar hasil JLPT, kertas washi krem ===== */
+  .certWrap{container-type:inline-size;max-width:620px;margin-left:auto;margin-right:auto}
+  #certificate{position:relative;width:100%;min-height:141.4cqw;overflow:hidden;color:#22201d;
+    background-color:#f4edda;
+    background-image:
+      radial-gradient(circle at 16% 10%,rgba(214,192,150,.35),transparent 38%),
+      radial-gradient(circle at 86% 90%,rgba(214,192,150,.30),transparent 40%),
+      repeating-linear-gradient(0deg,rgba(176,154,112,.07) 0 1px,transparent 1px 5px),
+      repeating-linear-gradient(90deg,rgba(176,154,112,.07) 0 1px,transparent 1px 5px),
+      repeating-linear-gradient(45deg,rgba(255,255,255,.20) 0 2px,transparent 2px 7px),
+      linear-gradient(165deg,#f8f2e2,#f1e8d2 55%,#eadfc6);
+    border:1px solid #d9c9a6;border-radius:.4rem;padding:5cqw 7cqw;
+    box-shadow:0 24px 50px rgba(100,80,50,.28);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+  .cert-content{display:flex;flex-direction:column;min-height:131.4cqw}
+  .cert-logo{position:relative;width:8.5cqw;height:8.5cqw;flex:none}
+  .cert-logo img{position:relative;width:100%;height:100%;object-fit:contain}
+  .cert-school{font-size:2.6cqw;letter-spacing:.4em;font-weight:700;color:#6b5d45;text-transform:uppercase}
+  .cert-title-jp{font-size:5cqw;font-weight:800;letter-spacing:.06em;line-height:1.35;text-align:center}
+  .cert-title-en{font-size:4.2cqw;font-weight:800;line-height:1.35;text-align:center}
+  .cert-title-result{font-size:5.6cqw;font-weight:800;line-height:1.3;text-align:center}
+  .cert-date{font-size:3.4cqw;line-height:1.75;font-weight:500}
+  .cert-field{display:flex;align-items:baseline;justify-content:space-between;gap:4cqw;margin-top:1.5cqw}
+  .cert-field-label{font-size:3.4cqw;font-weight:500;flex:none}
+  .cert-field-value{font-size:5.4cqw;font-weight:800;text-align:right;line-height:1.25;word-break:break-word}
+  .cert-field-value-sm{font-size:4.2cqw}
+  .cert-box{border:.38cqw solid #5a564e;padding:2.6cqw;margin-top:3.5cqw}
+  .cert-table{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.35fr;border:.3cqw solid #5a564e;background:rgba(255,253,246,.35)}
+  .cert-cell{border-right:.3cqw solid #5a564e;border-bottom:.3cqw solid #5a564e;padding:1.35cqw 1.2cqw;
+    text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6cqw}
+  .cert-cell:last-child{border-right:none}
+  .cert-cell-head{grid-column:span 3;font-size:2.9cqw;font-weight:600;line-height:1.5}
+  .cert-cell-total-head{grid-row:span 2;border-bottom:.3cqw solid #5a564e;font-size:3.1cqw;font-weight:600;line-height:1.5}
+  .cert-cell-sub{font-size:2.55cqw;font-weight:600;line-height:1.55}
+  .cert-cell-value{font-size:4cqw;font-weight:700;border-bottom:none}
+  .cert-cell-total{font-size:4.8cqw;font-weight:800;border-bottom:none}
+  .cert-arrow{font-size:5.2cqw;font-weight:800;text-align:center;line-height:1.15;margin:1.1cqw 0}
+  .cert-result-row{display:flex;align-items:stretch;gap:3.5cqw}
+  .cert-result-box{flex:1;border:.38cqw solid #5a564e;display:flex;align-items:center;justify-content:center;
+    font-size:5cqw;font-weight:700;letter-spacing:.12em;padding:2.4cqw 1cqw;text-align:center}
+  /* Stempel kotak: isinya kanji saja, 合格 (merah) / 不合格 (abu) */
+  .cert-stamp{width:16.5cqw;height:16.5cqw;flex:none;border:1cqw solid #c0392b;color:#c0392b;position:relative;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-3deg);
+    background:rgba(255,252,245,.35)}
+  .cert-stamp::before{content:"";position:absolute;inset:1.1cqw;border:.35cqw solid rgba(192,57,43,.75)}
+  .cert-stamp-kanji{font-size:5.4cqw;font-weight:800;line-height:1.15;letter-spacing:.04em}
+  .cert-stamp-not-passed{border-color:#6d625c;color:#6d625c}
+  .cert-stamp-not-passed::before{border-color:rgba(109,98,92,.75)}
+  .cert-stamp-not-passed .cert-stamp-kanji{font-size:3.9cqw;letter-spacing:0}
+  .cert-footer{display:flex;align-items:flex-end;justify-content:space-between;margin-top:auto;padding-top:3cqw;
+    font-size:2.7cqw;color:#6b5d45;font-weight:600;letter-spacing:.1em}
+  .cert-signature{font-size:4.2cqw;font-weight:800;color:#33302a;letter-spacing:0}
+  @page{size:A4 portrait;margin:10mm}
+  @media print{body *{visibility:hidden}#certificate,#certificate *{visibility:visible}
+    #certificate{position:absolute;inset:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<div id="toastWrap" aria-live="polite"></div>
+
+<!-- Layar hitam anti-cheat -->
+<div id="blackout" class="fixed inset-0 z-[10000] bg-black text-white hidden items-center justify-center px-6 text-center">
+  <div>
+    <div class="text-6xl mb-5">⛔</div>
+    <h2 class="text-2xl sm:text-3xl font-black">Ujian Dihentikan</h2>
+    <p id="blackoutReason" class="text-slate-300 mt-3 max-w-md mx-auto leading-relaxed">
+      Kamu berpindah tab / aplikasi / jendela selama ujian. Progress dan jawabanmu sudah direset.
+    </p>
+    <button id="blackoutBtn" class="mt-7 bg-white text-black font-black px-7 py-3.5 rounded-full">
+      Kembali &amp; Mulai Ulang
+    </button>
+  </div>
+</div>
+
+<!-- Modal konfirmasi submit (custom, bukan alert bawaan) -->
+<div id="confirmModal" class="fixed inset-0 z-[9000] bg-violet-950/45 backdrop-blur-sm hidden items-center justify-center px-5">
+  <div class="clay max-w-md w-full p-7 text-center">
+    <div class="text-5xl mb-3">📝</div>
+    <h3 class="text-xl font-black">Submit jawaban?</h3>
+    <p id="confirmText" class="text-sm text-slate-500 mt-2 leading-relaxed"></p>
+    <div class="flex gap-3 mt-6">
+      <button id="confirmCancel" class="clay-btn flex-1 bg-white font-black py-3 text-violet-600">Periksa Lagi</button>
+      <button id="confirmOk" class="clay-btn flex-1 bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3">Ya, Submit</button>
+    </div>
+  </div>
+</div>
+
+<main class="max-w-4xl mx-auto px-5 py-8 sm:py-12">
+
+  <!-- ============ VIEW 1: IDENTITAS ============ -->
+  <section id="viewIdentity">
+    <a href="/" class="text-sm font-bold text-violet-500"><i class="fa-solid fa-arrow-left mr-1"></i>Semua deck</a>
+    <div class="clay p-7 sm:p-10 mt-4">
+      <p class="text-xs font-black tracking-widest text-violet-400 uppercase"><i class="fa-solid fa-pen-to-square mr-2"></i>Ujian</p>
+      <h1 id="deckTitle" class="text-3xl sm:text-4xl font-black mt-2 leading-tight">Memuat deck…</h1>
+      <p id="deckDesc" class="text-slate-500 mt-2 leading-relaxed"></p>
+      <div id="deckMeta" class="flex flex-wrap gap-2 mt-4 text-xs font-bold"></div>
+
+      <form id="identityForm" class="mt-8 space-y-5">
+        <div id="deckPickerWrap" class="hidden">
+          <label class="font-black text-sm" for="deckPicker">Pilih Deck Soal</label>
+          <select id="deckPicker" class="clay-input mt-2"></select>
+        </div>
+        <div>
+          <label class="font-black text-sm" for="studentName"><i class="fa-solid fa-user mr-2 text-violet-400"></i>Nama Lengkap</label>
+          <input id="studentName" class="clay-input mt-2" placeholder="Contoh: Ayu Lestari" maxlength="120" autocomplete="name" />
+        </div>
+        <div>
+          <label class="font-black text-sm" for="meetingLabel"><i class="fa-solid fa-calendar-day mr-2 text-pink-400"></i>Pertemuan Hari Ini</label>
+          <input id="meetingLabel" class="clay-input mt-2" placeholder="Contoh: Pertemuan 5 — Bab 12" maxlength="120" />
+          <p id="todayLabel" class="text-xs text-slate-400 font-semibold mt-2"></p>
+        </div>
+
+        <div class="rounded-[1.4rem] bg-amber-50 border-2 border-amber-100 p-4 text-sm leading-relaxed text-amber-800">
+          <p class="font-black"><i class="fa-solid fa-triangle-exclamation mr-2"></i>Aturan ujian</p>
+          <ul class="list-disc pl-5 mt-1 space-y-1">
+            <li>Jangan berpindah tab, aplikasi, atau jendela. Sekali berpindah, layar menghitam dan progress direset.</li>
+            <li>Teks soal tidak bisa dicopy.</li>
+            <li>Ujian berjalan dalam mode layar penuh.</li>
+          </ul>
+        </div>
+
+        <button id="startBtn" type="submit" disabled
+          class="clay-btn w-full bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-4 text-lg">
+          <i class="fa-solid fa-play mr-2"></i>Mulai Ujian
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ VIEW 2: UJIAN ============ -->
+  <section id="viewExam" class="hidden no-copy">
+    <div class="clay px-6 py-5 flex flex-wrap items-center gap-3 justify-between">
+      <div class="min-w-0">
+        <p id="examDeckTitle" class="font-black truncate"></p>
+        <p id="examStudent" class="text-xs text-slate-500 font-semibold truncate"></p>
+      </div>
+      <span id="answeredBadge" class="bg-violet-100 text-violet-600 text-xs font-black px-3.5 py-2 rounded-full"></span>
+    </div>
+
+    <div class="h-4 rounded-full bg-white/70 shadow-inner mt-5 overflow-hidden">
+      <div id="progressBar" class="h-full rounded-full bg-gradient-to-r from-violet-400 to-pink-400 transition-all duration-300" style="width:0%"></div>
+    </div>
+
+    <article class="clay p-7 sm:p-10 mt-5">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <span id="questionNumber" class="bg-pink-100 text-pink-600 text-xs font-black px-3.5 py-2 rounded-full"></span>
+        <span id="questionPoints" class="bg-sky-100 text-sky-600 text-xs font-black px-3.5 py-2 rounded-full"></span>
+      </div>
+      <div id="questionBody" class="rich-content mt-6"></div>
+      <div id="optionList" class="space-y-3.5 mt-8"></div>
+    </article>
+
+    <div id="navDots" class="flex flex-wrap gap-2 justify-center mt-6"></div>
+
+    <div class="flex gap-3 mt-6">
+      <button id="prevBtn" class="clay-btn bg-white font-black px-6 py-3.5 text-violet-600">
+        <i class="fa-solid fa-arrow-left mr-2"></i>Sebelumnya
+      </button>
+      <button id="nextBtn" class="clay-btn flex-1 bg-white font-black px-6 py-3.5 text-violet-600">
+        Berikutnya<i class="fa-solid fa-arrow-right ml-2"></i>
+      </button>
+      <button id="submitBtn" class="clay-btn flex-1 bg-gradient-to-r from-emerald-400 to-teal-400 text-white font-black px-6 py-3.5">
+        <i class="fa-solid fa-paper-plane mr-2"></i>Submit
+      </button>
+    </div>
+  </section>
+
+  <!-- ============ VIEW 3: HASIL + SERTIFIKAT ============ -->
+  <section id="viewResult" class="hidden">
+    <div class="clay p-7 sm:p-10 text-center">
+      <div id="resultIcon" class="text-6xl"></div>
+      <h2 id="resultTitle" class="text-3xl font-black mt-3"></h2>
+      <p id="resultText" class="text-slate-500 mt-2 leading-relaxed"></p>
+      <div class="flex justify-center gap-3 flex-wrap mt-6">
+        <div class="rounded-[1.4rem] bg-violet-50 px-6 py-4 min-w-[8.5rem]">
+          <p class="text-xs font-black text-violet-400 uppercase tracking-wider">Skor Kamu</p>
+          <p id="resultScore" class="text-3xl font-black text-violet-600 mt-1"></p>
+        </div>
+        <div class="rounded-[1.4rem] bg-emerald-50 px-6 py-4 min-w-[8.5rem]">
+          <p class="text-xs font-black text-emerald-400 uppercase tracking-wider">Standar Lulus</p>
+          <p id="resultPass" class="text-3xl font-black text-emerald-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex gap-3 justify-center flex-wrap mt-7">
+        <button id="retryBtn" class="clay-btn bg-white font-black px-6 py-3.5 text-violet-600">
+          <i class="fa-solid fa-rotate-right mr-2"></i>Kerjakan Lagi
+        </button>
+        <a href="/" class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black px-6 py-3.5">
+          <i class="fa-solid fa-layer-group mr-2"></i>Deck Lain
+        </a>
+      </div>
+    </div>
+
+    <!-- Sertifikat portrait gaya lembar hasil JLPT: lulus 合格 Passed, tidak lulus 不合格 Not Passed -->
+    <div id="certWrap" class="certWrap hidden mt-8">
+      <div id="certificate">
+        <div class="cert-content">
+          <div class="flex items-center justify-between">
+            <div class="cert-logo">
+              <div class="absolute inset-0 rounded-full bg-pink-100/70 flex items-center justify-center" style="font-size:5.5cqw">🌸</div>
+              <img src="https://ik.imagekit.io/souhinasstes/terakata-logo.jpg" alt="Logo kiri" crossorigin="anonymous"
+                   onerror="this.remove()" />
+            </div>
+            <p class="cert-school">Terakata Class</p>
+            <div class="cert-logo">
+              <div class="absolute inset-0 rounded-full bg-violet-100/70 flex items-center justify-center" style="font-size:5.5cqw">🎌</div>
+              <img src="https://ik.imagekit.io/souhinasstes/hiro-logo.png" alt="Logo kanan" crossorigin="anonymous"
+                   onerror="this.remove()" />
+            </div>
+          </div>
+
+          <h3 class="cert-title-jp" style="margin-top:2cqw">日本語試験 合否結果通知書</h3>
+          <p class="cert-title-en">Japanese-Language Test</p>
+          <p class="cert-title-result">Test Result</p>
+
+          <div style="margin-top:3cqw">
+            <p class="cert-date">受験日 <span id="certDateJp"></span></p>
+            <p class="cert-date">Test Date <span id="certDateEn"></span></p>
+          </div>
+
+          <div style="margin-top:1.2cqw">
+            <div class="cert-field">
+              <span class="cert-field-label">受験レベル Level:</span>
+              <span id="certDeck" class="cert-field-value cert-field-value-sm"></span>
+            </div>
+            <div class="cert-field">
+              <span class="cert-field-label">回 Pertemuan:</span>
+              <span id="certMeeting" class="cert-field-value cert-field-value-sm"></span>
+            </div>
+            <div class="cert-field">
+              <span class="cert-field-label">氏名 Name:</span>
+              <span id="certName" class="cert-field-value"></span>
+            </div>
+          </div>
+
+          <div class="cert-box">
+            <div class="cert-table">
+              <div class="cert-cell cert-cell-head">得点区分別得点<br />Scores by Scoring Section</div>
+              <div class="cert-cell cert-cell-total-head">総合得点<br />Total Score</div>
+
+              <div class="cert-cell cert-cell-sub">得点<br />Score</div>
+              <div class="cert-cell cert-cell-sub">合格基準<br />Pass Mark</div>
+              <div class="cert-cell cert-cell-sub">正答数<br />Correct Answers</div>
+
+              <div class="cert-cell cert-cell-value" id="certScore"></div>
+              <div class="cert-cell cert-cell-value" id="certPassScore"></div>
+              <div class="cert-cell cert-cell-value" id="certCorrect"></div>
+              <div class="cert-cell cert-cell-total" id="certTotal"></div>
+            </div>
+
+            <div class="cert-arrow">↓</div>
+
+            <div class="cert-result-row">
+              <div id="certResultBox" class="cert-result-box">合格 Passed</div>
+              <!-- STEMPEL: kotak merah 合格 / kotak abu 不合格, isinya kanji saja -->
+              <div id="certStamp" class="cert-stamp">
+                <span id="certStampKanji" class="cert-stamp-kanji">合格</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="cert-footer">
+            <span id="certNo"></span>
+            <span style="text-align:right">
+              <span class="cert-signature">Hiro Sensei</span><br />
+             Instructor
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex gap-3 justify-center flex-wrap mt-5">
+        <button id="downloadPng" class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black px-6 py-3.5">
+          <i class="fa-solid fa-image mr-2"></i>Download PNG
+        </button>
+        <button id="downloadJpg" class="clay-btn bg-white font-black px-6 py-3.5 text-violet-600">
+          <i class="fa-solid fa-file-image mr-2"></i>Download JPG
+        </button>
+      </div>
+    </div>
+
+    <h3 class="text-xl font-black mt-10 mb-4"><i class="fa-solid fa-list-check mr-2 text-violet-400"></i>Pembahasan</h3>
+    <div id="reviewList" class="space-y-5"></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LETTERS = ['A', 'B', 'C', 'D'];
+
+function toast(message, type = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-2"></i>${escapeHtml(message)}`;
+  $('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3800);
+}
+
+const state = {
+  deck: null,
+  questions: [],
+  answers: {},          // { questionId: 'A' }
+  current: 0,
+  studentName: '',
+  meetingLabel: '',
+  examActive: false,    // true hanya selama ujian berjalan (anti-cheat aktif)
+  enteredFullscreen: false,
+  graceUntil: 0,        // abaikan blur sesaat setelah mulai (transisi fullscreen)
+  submitting: false,
+};
+
+$('#todayLabel').textContent = 'Hari ini: ' + new Date().toLocaleDateString('id-ID',
+  { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+function showView(id) {
+  ['viewIdentity', 'viewExam', 'viewResult'].forEach((v) =>
+    $('#' + v).classList.toggle('hidden', v !== id));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------------------------------------------------------------------------
+// Muat deck
+// ---------------------------------------------------------------------------
+async function loadDeck(deckId) {
+  $('#startBtn').disabled = true;
+  const res = await fetch('/api/decks/' + deckId + '/quiz');
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.message || 'Deck gagal dimuat.');
+  state.deck = json.data.deck;
+  state.questions = json.data.questions || [];
+  state.answers = {};
+  state.current = 0;
+
+  $('#deckTitle').textContent = state.deck.title;
+  $('#deckDesc').textContent = state.deck.description || '';
+  $('#deckMeta').innerHTML = `
+    <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-list-check mr-1"></i>${state.questions.length} soal</span>
+    <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-star mr-1"></i>Total ${state.deck.total_points} poin</span>
+    <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-flag mr-1"></i>Lulus ≥ ${state.deck.pass_score} poin</span>`;
+
+  if (!state.questions.length) {
+    toast('Deck ini belum punya soal. Hubungi Sensei ya.', 'error');
+    return;
+  }
+  $('#startBtn').disabled = false;
+}
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  const deckId = params.get('deck');
+  try {
+    if (deckId) { await loadDeck(deckId); return; }
+    // Tanpa ?deck= : tampilkan pemilih deck (SPA tetap di halaman ini)
+    const res = await fetch('/api/decks');
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Gagal memuat deck.');
+    if (!json.data.length) throw new Error('Belum ada deck yang diterbitkan.');
+    $('#deckPickerWrap').classList.remove('hidden');
+    $('#deckPicker').innerHTML = json.data.map((d) =>
+      `<option value="${d.id}">${escapeHtml(d.title)} (${d.question_count} soal)</option>`).join('');
+    $('#deckPicker').addEventListener('change', (e) =>
+      loadDeck(e.target.value).catch((err) => toast(err.message, 'error')));
+    await loadDeck(json.data[0].id);
+  } catch (err) {
+    $('#deckTitle').textContent = 'Deck tidak tersedia';
+    toast(err.message, 'error');
+  }
+}
+init();
+
+// ---------------------------------------------------------------------------
+// Mulai ujian
+// ---------------------------------------------------------------------------
+$('#identityForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#studentName').value.trim();
+  const meeting = $('#meetingLabel').value.trim();
+  if (!state.deck || !state.questions.length) return toast('Deck belum siap.', 'error');
+  if (!name) return toast('Nama wajib diisi dulu ya.', 'error');
+  if (!meeting) return toast('Pertemuan hari ini wajib diisi dulu ya.', 'error');
+
+  state.studentName = name;
+  state.meetingLabel = meeting;
+  state.answers = {};
+  state.current = 0;
+
+  // Minta layar penuh (harus dari klik user). Gagal pun ujian tetap jalan,
+  // anti-cheat tab/jendela tetap aktif.
+  try {
+    await document.documentElement.requestFullscreen();
+    state.enteredFullscreen = true;
+  } catch { state.enteredFullscreen = false; }
+
+  state.examActive = true;
+  state.graceUntil = Date.now() + 1500;
+  $('#examDeckTitle').textContent = state.deck.title;
+  $('#examStudent').textContent = name + ' ・ ' + meeting;
+  showView('viewExam');
+  renderQuestion();
+  toast('Ujian dimulai. Semangat, ' + name.split(' ')[0] + '!', 'success');
+});
+
+// ---------------------------------------------------------------------------
+// Render soal (SPA: satu soal per tampilan)
+// ---------------------------------------------------------------------------
+function answeredCount() { return Object.keys(state.answers).length; }
+
+function renderQuestion() {
+  const q = state.questions[state.current];
+  if (!q) return;
+  $('#questionNumber').textContent = `Soal ${state.current + 1} dari ${state.questions.length}`;
+  $('#questionPoints').innerHTML = `<i class="fa-solid fa-star mr-1"></i>${q.points} poin`;
+  $('#questionBody').innerHTML = q.question_html; // HTML Quill dari admin
+  $('#answeredBadge').textContent = `${answeredCount()}/${state.questions.length} terjawab`;
+  $('#progressBar').style.width = (answeredCount() / state.questions.length * 100) + '%';
+
+  $('#optionList').innerHTML = LETTERS.map((letter) => {
+    const text = q['option_' + letter.toLowerCase()];
+    const selected = state.answers[q.id] === letter;
+    return `
+      <button type="button" data-letter="${letter}"
+        class="option-btn ${selected ? 'selected' : ''}" aria-pressed="${selected}">
+        <span class="flex items-start gap-3.5">
+          <span class="option-letter">${letter}</span>
+          <span class="font-semibold leading-relaxed pt-1.5 break-words">${escapeHtml(text)}</span>
+          ${selected ? '<i class="fa-solid fa-circle-check text-violet-500 text-xl ml-auto pt-1.5"></i>' : ''}
+        </span>
+      </button>`;
+  }).join('');
+
+  document.querySelectorAll('.option-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.answers[q.id] = btn.dataset.letter;
+      renderQuestion();
+    });
+  });
+
+  $('#navDots').innerHTML = state.questions.map((item, i) => `
+    <button type="button" data-index="${i}"
+      class="nav-dot ${state.answers[item.id] ? 'answered' : ''} ${i === state.current ? 'current' : ''}">${i + 1}</button>
+  `).join('');
+  document.querySelectorAll('.nav-dot').forEach((dot) => {
+    dot.addEventListener('click', () => { state.current = Number(dot.dataset.index); renderQuestion(); });
+  });
+
+  $('#prevBtn').disabled = state.current === 0;
+  $('#nextBtn').disabled = state.current === state.questions.length - 1;
+}
+
+$('#prevBtn').addEventListener('click', () => {
+  if (state.current > 0) { state.current--; renderQuestion(); }
+});
+$('#nextBtn').addEventListener('click', () => {
+  if (state.current < state.questions.length - 1) { state.current++; renderQuestion(); }
+});
+
+// ---------------------------------------------------------------------------
+// Submit + hasil + sertifikat
+// ---------------------------------------------------------------------------
+$('#submitBtn').addEventListener('click', () => {
+  const unanswered = state.questions.length - answeredCount();
+  $('#confirmText').textContent = unanswered > 0
+    ? `Masih ada ${unanswered} soal yang belum dijawab. Soal kosong dihitung 0 poin. Tetap submit?`
+    : 'Semua soal sudah dijawab. Setelah submit, jawaban tidak bisa diubah.';
+  const modal = $('#confirmModal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+});
+$('#confirmCancel').addEventListener('click', () => {
+  const modal = $('#confirmModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+});
+$('#confirmOk').addEventListener('click', async () => {
+  const modal = $('#confirmModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+  if (state.submitting) return;
+  state.submitting = true;
+  $('#submitBtn').disabled = true;
+  $('#submitBtn').innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Menilai…';
+  try {
+    const res = await fetch(`/api/decks/${state.deck.id}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        student_name: state.studentName,
+        meeting_label: state.meetingLabel,
+        answers: state.answers,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Submit gagal.');
+    finishExam(json.data);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    state.submitting = false;
+    $('#submitBtn').disabled = false;
+    $('#submitBtn').innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i>Submit';
+  }
+});
+
+function finishExam(result) {
+  state.examActive = false; // anti-cheat mati setelah submit
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+
+  $('#resultIcon').textContent = result.passed ? '🎉' : '🌱';
+  $('#resultTitle').textContent = result.passed ? '合格！ Kamu Lulus!' : 'Belum Lulus, Tetap Semangat!';
+  $('#resultText').textContent = result.passed
+    ? `Kerja bagus, ${result.student_name}. Sertifikat 合格 PASSED-mu ada di bawah — download dan simpan baik-baik ya.`
+    : `${result.student_name}, skormu belum mencapai standar kelulusan. Sertifikat hasil 不合格 NOT PASSED ada di bawah; pelajari pembahasannya, lalu coba lagi.`;
+  $('#resultScore').textContent = `${result.score} / ${result.total_score}`;
+  $('#resultPass').textContent = `≥ ${result.pass_score}`;
+
+  // Sertifikat portrait selalu tampil: lulus = 合格 Passed, tidak lulus = 不合格 Not Passed.
+  state.lastPassed = result.passed;
+  $('#certWrap').classList.remove('hidden');
+  $('#certName').textContent = result.student_name;
+  $('#certDeck').textContent = result.deck_title;
+  $('#certMeeting').textContent = result.meeting_label;
+  $('#certScore').textContent = `${result.score}/${result.total_score}`;
+  $('#certPassScore').textContent = `≥ ${result.pass_score}`;
+  const correctCount = result.results.filter((r) => r.is_correct).length;
+  $('#certCorrect').textContent = `${correctCount}/${result.results.length}`;
+  $('#certTotal').textContent = `${result.score}/${result.total_score}`;
+
+  const examDate = new Date(result.created_at || Date.now());
+  const jpWeekday = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+  const wibParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
+  }).formatToParts(examDate);
+  const part = (type) => wibParts.find((p) => p.type === type)?.value || '';
+  const weekdayIndex = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(part('weekday'));
+  $('#certDateJp').textContent =
+    `${part('year')}年 ${part('month')}月 ${part('day')}日 (${jpWeekday[weekdayIndex] || ''})`;
+  $('#certDateEn').textContent = examDate.toLocaleDateString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', weekday: 'short', timeZone: 'Asia/Jakarta',
+  }).replace(/^(\w{3}),\s*(.*)$/, '$2 ($1)');
+
+  $('#certResultBox').textContent = result.passed ? '合格 Passed' : '不合格 Not Passed';
+  const stamp = $('#certStamp');
+  stamp.classList.toggle('cert-stamp-not-passed', !result.passed);
+  $('#certStampKanji').textContent = result.passed ? '合格' : '不合格';
+  $('#certNo').textContent = result.attempt_id
+    ? 'No. HSC-' + String(result.attempt_id).padStart(6, '0') : '';
+
+  const byId = Object.fromEntries(result.results.map((r) => [r.question_id, r]));
+  $('#reviewList').innerHTML = state.questions.map((q, i) => {
+    const r = byId[q.id] || {};
+    return `
+    <article class="clay p-6 sm:p-8">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <span class="text-xs font-black px-3.5 py-2 rounded-full ${r.is_correct ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-500'}">
+          <i class="fa-solid ${r.is_correct ? 'fa-circle-check' : 'fa-circle-xmark'} mr-1"></i>
+          Soal ${i + 1} ・ ${r.earned}/${r.points} poin
+        </span>
+        <span class="text-xs font-bold text-slate-400">
+          Jawabanmu: <strong>${r.picked || '—'}</strong> ・ Benar: <strong class="text-emerald-600">${r.correct_option}</strong>
+        </span>
+      </div>
+      <div class="rich-content mt-5">${q.question_html}</div>
+      <div class="grid sm:grid-cols-2 gap-2.5 mt-5">
+        ${LETTERS.map((letter) => `
+          <div class="rounded-2xl px-4 py-3 text-sm font-semibold leading-relaxed
+            ${letter === r.correct_option ? 'bg-emerald-50 text-emerald-700 ring-2 ring-emerald-300'
+              : letter === r.picked ? 'bg-rose-50 text-rose-600 ring-2 ring-rose-300'
+              : 'bg-slate-50 text-slate-500'}">
+            <strong>${letter}.</strong> ${escapeHtml(q['option_' + letter.toLowerCase()])}
+            ${letter === r.correct_option ? '<i class="fa-solid fa-check ml-1"></i>' : ''}
+          </div>`).join('')}
+      </div>
+      ${r.feedback ? `
+        <div class="mt-5 rounded-[1.3rem] bg-violet-50 border-2 border-violet-100 p-4 text-sm leading-relaxed">
+          <p class="font-black text-violet-600"><i class="fa-solid fa-lightbulb mr-2"></i>Feedback Sensei</p>
+          <p class="mt-1 whitespace-pre-wrap break-words">${escapeHtml(r.feedback)}</p>
+        </div>` : ''}
+    </article>`;
+  }).join('');
+
+  showView('viewResult');
+  toast(result.passed ? '合格！ Sertifikat PASSED siap diunduh.' : '不合格 — sertifikat NOT PASSED siap diunduh. Lihat pembahasannya ya.',
+        result.passed ? 'success' : 'info');
+}
+
+$('#retryBtn').addEventListener('click', () => {
+  state.answers = {};
+  state.current = 0;
+  showView('viewIdentity');
+});
+
+// ---------------------------------------------------------------------------
+// Download sertifikat PNG / JPG
+// ---------------------------------------------------------------------------
+async function downloadCertificate(format) {
+  const btn = format === 'png' ? $('#downloadPng') : $('#downloadJpg');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Membuat gambar…';
+  try {
+    const canvas = await html2canvas($('#certificate'), {
+      scale: 2.5,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+    });
+    const link = document.createElement('a');
+    const safeName = state.studentName.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'murid';
+    link.download = `Sertifikat-${state.lastPassed ? '合格-PASSED' : '不合格-NOT-PASSED'}-${safeName}.${format === 'png' ? 'png' : 'jpg'}`;
+    link.href = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 0.95);
+    link.click();
+    toast('Sertifikat berhasil diunduh.', 'success');
+  } catch {
+    toast('Gagal membuat gambar sertifikat. Coba lagi ya.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+$('#downloadPng').addEventListener('click', () => downloadCertificate('png'));
+$('#downloadJpg').addEventListener('click', () => downloadCertificate('jpg'));
+
+// ---------------------------------------------------------------------------
+// ANTI-CHEAT
+// Catatan jujur: ini penghalang di sisi browser (deterrent), bukan keamanan
+// mutlak — murid yang sangat niat tetap bisa mengakali browser-nya sendiri.
+// Kunci jawaban tetap aman karena penilaian dilakukan di server.
+// ---------------------------------------------------------------------------
+function violate(reason) {
+  if (!state.examActive || Date.now() < state.graceUntil) return;
+  state.examActive = false;
+  state.answers = {};       // progress direset total
+  state.current = 0;
+  $('#blackoutReason').textContent = reason + ' Progress dan seluruh jawabanmu sudah direset.';
+  const blackout = $('#blackout');
+  blackout.classList.remove('hidden'); blackout.classList.add('flex');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) violate('Kamu berpindah tab atau aplikasi selama ujian.');
+});
+window.addEventListener('blur', () => {
+  violate('Jendela ujian kehilangan fokus (berpindah aplikasi/jendela).');
+});
+document.addEventListener('fullscreenchange', () => {
+  if (state.enteredFullscreen && !document.fullscreenElement) {
+    violate('Kamu keluar dari mode layar penuh selama ujian.');
+  }
+});
+
+$('#blackoutBtn').addEventListener('click', () => {
+  const blackout = $('#blackout');
+  blackout.classList.add('hidden'); blackout.classList.remove('flex');
+  showView('viewIdentity');
+  toast('Progress direset. Isi identitas dan mulai lagi dari awal.', 'info');
+});
+
+// Larangan copy / klik kanan / drag / shortcut selama ujian
+['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart'].forEach((eventName) => {
+  document.addEventListener(eventName, (e) => {
+    if (state.examActive) e.preventDefault();
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (!state.examActive) return;
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 'p', 's', 'u'].includes(key)) e.preventDefault();
+  if (key === 'printscreen') e.preventDefault();
+});
+window.addEventListener('beforeprint', (e) => { if (state.examActive) e.preventDefault(); });
+</script>
+</body>
+</html>

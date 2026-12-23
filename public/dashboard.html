@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard Admin — Hiro Sensei Class</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet" />
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<style>
+  body{font-family:ui-rounded,"Hiragino Maru Gothic ProN","Segoe UI",system-ui,sans-serif;
+    background:linear-gradient(145deg,#fdf2f8,#eef2ff 50%,#ecfeff);min-height:100vh;color:#3f3d56}
+  .clay{background:rgba(255,255,255,.86);border-radius:2rem;
+    box-shadow:14px 14px 30px rgba(148,140,190,.28),-10px -10px 24px rgba(255,255,255,.95),
+    inset 3px 3px 8px rgba(255,255,255,.95),inset -4px -4px 10px rgba(196,181,253,.28)}
+  .clay-btn{border-radius:9999px;box-shadow:6px 6px 14px rgba(148,140,190,.35),-4px -4px 10px #fff,
+    inset 2px 2px 5px rgba(255,255,255,.8),inset -3px -3px 6px rgba(0,0,0,.08);transition:.18s}
+  .clay-btn:hover:not(:disabled){transform:translateY(-2px)} .clay-btn:disabled{opacity:.5}
+  .clay-input{width:100%;background:#f8f7ff;border:none;border-radius:1.15rem;padding:.85rem 1.05rem;
+    font-weight:600;outline:none;box-shadow:inset 4px 4px 9px rgba(167,139,250,.26),inset -4px -4px 9px #fff}
+  .clay-input:focus{box-shadow:inset 4px 4px 9px rgba(167,139,250,.26),inset -4px -4px 9px #fff,0 0 0 3px #ddd6fe}
+  .tab-btn{border-radius:9999px;font-weight:900;padding:.75rem 1.3rem;color:#8b85b8;background:rgba(255,255,255,.7);
+    box-shadow:5px 5px 12px rgba(148,140,190,.25),inset 2px 2px 5px #fff;transition:.18s}
+  .tab-btn.active{background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff}
+  .mark-label{cursor:pointer}
+  .mark-label input{position:absolute;opacity:0;pointer-events:none}
+  .mark-pill{display:flex;align-items:center;gap:.45rem;border-radius:9999px;padding:.55rem 1rem;font-weight:900;
+    background:#f1efff;color:#8b85b8;box-shadow:inset 3px 3px 7px rgba(167,139,250,.30),inset -3px -3px 7px #fff;transition:.15s}
+  .mark-label input:checked + .mark-pill{background:linear-gradient(135deg,#34d399,#14b8a6);color:#fff;
+    box-shadow:5px 5px 12px rgba(20,184,166,.35),inset 2px 2px 5px rgba(255,255,255,.7)}
+
+  /* Quill dibikin clay + tipografi lega */
+  .ql-toolbar.ql-snow{border:none!important;border-radius:1.2rem 1.2rem 0 0;background:#f5f3ff;
+    box-shadow:inset 3px 3px 8px rgba(167,139,250,.22)}
+  .ql-container.ql-snow{border:none!important;border-radius:0 0 1.2rem 1.2rem;background:#fbfaff;
+    box-shadow:inset 4px 4px 10px rgba(167,139,250,.20),inset -4px -4px 10px #fff;
+    font-family:inherit;font-size:1.02rem}
+  .ql-editor{min-height:190px;line-height:1.85;padding:1.1rem 1.25rem}
+  .ql-editor.ql-blank::before{color:#b3aed6;font-style:normal}
+
+  .rich-content{line-height:1.8;word-break:break-word;overflow-wrap:anywhere}
+  .rich-content p{margin:0 0 .7em}.rich-content p:last-child{margin-bottom:0}
+  .rich-content ul{list-style:disc;padding-left:1.5em}.rich-content ol{list-style:decimal;padding-left:1.5em}
+  .rich-content blockquote{border-left:5px solid #c4b5fd;background:#f5f3ff;padding:.6em 1em;border-radius:0 1rem 1rem 0}
+  .rich-content img{max-width:100%;height:auto;border-radius:1rem}
+  .rich-content .ql-align-center{text-align:center}.rich-content .ql-align-right{text-align:right}
+  .rich-content .ql-size-small{font-size:.8em}.rich-content .ql-size-large{font-size:1.35em}.rich-content .ql-size-huge{font-size:1.8em}
+  ruby rt{font-size:.55em;color:#8b85b8}
+
+  #toastWrap{position:fixed;top:1rem;right:1rem;z-index:9999;display:flex;flex-direction:column;gap:.6rem;max-width:min(92vw,360px)}
+  .toast{border-radius:1.25rem;padding:.85rem 1rem;font-size:.9rem;font-weight:600;
+    box-shadow:10px 10px 24px rgba(100,90,150,.30),inset 2px 2px 6px rgba(255,255,255,.9);animation:toastIn .25s ease both}
+  .toast.success{background:#d1fae5}.toast.error{background:#ffe4e6}.toast.info{background:#dbeafe}
+  @keyframes toastIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div id="toastWrap" aria-live="polite"></div>
+
+<!-- Modal konfirmasi hapus -->
+<div id="confirmModal" class="fixed inset-0 z-[9000] bg-violet-950/45 backdrop-blur-sm hidden items-center justify-center px-5">
+  <div class="clay max-w-md w-full p-7 text-center">
+    <div class="text-5xl mb-3">🗑️</div>
+    <h3 class="text-xl font-black">Hapus permanen?</h3>
+    <p id="confirmText" class="text-sm text-slate-500 mt-2 leading-relaxed"></p>
+    <div class="flex gap-3 mt-6">
+      <button id="confirmCancel" class="clay-btn flex-1 bg-white font-black py-3 text-violet-600">Batal</button>
+      <button id="confirmOk" class="clay-btn flex-1 bg-gradient-to-r from-rose-400 to-pink-500 text-white font-black py-3">Ya, Hapus</button>
+    </div>
+  </div>
+</div>
+
+<header class="max-w-6xl mx-auto px-5 pt-9 pb-2 flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <p class="text-xs font-black tracking-widest text-violet-400 uppercase"><i class="fa-solid fa-screwdriver-wrench mr-2"></i>Dashboard Admin</p>
+    <h1 class="text-3xl sm:text-4xl font-black mt-1.5">Hiro Sensei Class <span class="text-violet-500">先生</span></h1>
+    <p class="text-slate-500 mt-1.5">Kelola deck, buat soal, dan lihat hasil murid.</p>
+  </div>
+  <div class="flex gap-2.5">
+    <a href="/" class="clay-btn bg-white/85 px-4 py-2.5 text-sm font-black text-violet-600">
+      <i class="fa-solid fa-eye mr-2"></i>Lihat Situs
+    </a>
+    <button id="signoutBtn" class="clay-btn bg-rose-100 px-4 py-2.5 text-sm font-black text-rose-500">
+      <i class="fa-solid fa-right-from-bracket mr-2"></i>Sign Out
+    </button>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-5 pb-16">
+  <div id="statsRow" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-5"></div>
+
+  <nav class="flex flex-wrap gap-2.5 mt-7" aria-label="Menu dashboard">
+    <button class="tab-btn active" data-tab="decks"><i class="fa-solid fa-layer-group mr-2"></i>Deck Soal</button>
+    <button class="tab-btn" data-tab="questions"><i class="fa-solid fa-pen-to-square mr-2"></i>Buat / Kelola Soal</button>
+    <button class="tab-btn" data-tab="attempts"><i class="fa-solid fa-chart-simple mr-2"></i>Hasil Murid</button>
+  </nav>
+
+  <!-- ================= TAB DECK ================= -->
+  <section id="tab-decks" class="mt-6 grid lg:grid-cols-[380px_1fr] gap-6 items-start">
+    <form id="deckForm" class="clay p-7">
+      <h2 id="deckFormTitle" class="text-xl font-black"><i class="fa-solid fa-plus mr-2 text-violet-400"></i>Buat Deck Baru</h2>
+      <input type="hidden" id="deckId" />
+      <div class="space-y-4 mt-5">
+        <div>
+          <label class="text-sm font-black" for="deckTitleInput">Judul Deck</label>
+          <input id="deckTitleInput" class="clay-input mt-1.5" placeholder="Contoh: Ujian Bab 12 — 〜たい" maxlength="200" />
+        </div>
+        <div>
+          <label class="text-sm font-black" for="deckDescInput">Deskripsi</label>
+          <textarea id="deckDescInput" class="clay-input mt-1.5" rows="3" placeholder="Keterangan singkat untuk murid…"></textarea>
+        </div>
+        <div>
+          <label class="text-sm font-black" for="deckPassInput">Standar Kelulusan (poin)</label>
+          <input id="deckPassInput" type="number" min="0" step="1" value="70" class="clay-input mt-1.5" />
+          <p class="text-xs text-slate-400 font-semibold mt-1.5">Contoh: total soal 80 poin, lulus bila skor ≥ 70.</p>
+        </div>
+        <label class="flex items-center gap-3 font-bold text-sm cursor-pointer select-none">
+          <input id="deckPublishedInput" type="checkbox" checked class="w-5 h-5 accent-violet-500" />
+          Terbitkan (tampil di halaman utama)
+        </label>
+      </div>
+      <button type="submit" class="clay-btn w-full mt-6 bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3.5">
+        <i class="fa-solid fa-floppy-disk mr-2"></i><span id="deckSubmitLabel">Simpan Deck</span>
+      </button>
+      <button type="button" id="deckResetBtn" class="clay-btn w-full mt-3 bg-white font-black py-3 text-violet-600 hidden">
+        Batal Edit
+      </button>
+    </form>
+
+    <div>
+      <h2 class="text-xl font-black mb-4">Deck Kamu</h2>
+      <div id="deckList" class="space-y-4"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB SOAL ================= -->
+  <section id="tab-questions" class="mt-6 hidden">
+    <div class="clay p-6 flex flex-wrap items-end gap-4">
+      <div class="flex-1 min-w-[240px]">
+        <label class="text-sm font-black" for="questionDeckSelect"><i class="fa-solid fa-layer-group mr-2 text-violet-400"></i>Deck yang Sedang Dikelola</label>
+        <select id="questionDeckSelect" class="clay-input mt-2"></select>
+      </div>
+      <div id="questionDeckSummary" class="text-sm font-bold text-slate-500 pb-2"></div>
+    </div>
+
+    <div class="grid lg:grid-cols-[1fr_420px] gap-6 items-start mt-6">
+      <form id="questionForm" class="clay p-7">
+        <h2 id="questionFormTitle" class="text-xl font-black"><i class="fa-solid fa-pen mr-2 text-pink-400"></i>Buat Soal Pilihan Ganda</h2>
+        <input type="hidden" id="questionId" />
+
+        <label class="text-sm font-black block mt-6 mb-2">Isi Soal (Rich Editor)</label>
+        <div id="quillEditor"></div>
+        <p class="text-xs text-slate-400 font-semibold mt-2">
+          Tips furigana: tulis dengan format ruby di mode HTML tidak tersedia di Quill —
+          gunakan <em>ルビ（るび）</em> atau tebal/warna untuk kata yang diuji.
+        </p>
+
+        <div class="grid sm:grid-cols-2 gap-4 mt-6" id="optionInputs"></div>
+
+        <label class="text-sm font-black block mt-6 mb-2.5">
+          <i class="fa-solid fa-circle-check mr-2 text-emerald-400"></i>Tandai Jawaban Benar
+        </label>
+        <div class="flex flex-wrap gap-2.5" id="markGroup"></div>
+
+        <div class="mt-6">
+          <label class="text-sm font-black" for="feedbackInput"><i class="fa-solid fa-lightbulb mr-2 text-amber-400"></i>Feedback / Pembahasan</label>
+          <textarea id="feedbackInput" class="clay-input mt-2" rows="3"
+            placeholder="Penjelasan yang tampil ke murid setelah submit…"></textarea>
+        </div>
+
+        <div class="mt-5">
+          <label class="text-sm font-black" for="pointsInput"><i class="fa-solid fa-star mr-2 text-sky-400"></i>Bobot Poin</label>
+          <input id="pointsInput" type="number" min="1" step="1" value="10" class="clay-input mt-2" />
+          <p class="text-xs text-slate-400 font-semibold mt-1.5">Urutan soal otomatis: soal baru jadi nomor berikutnya (1, 2, 3, …).</p>
+        </div>
+
+        <button type="submit" class="clay-btn w-full mt-7 bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3.5">
+          <i class="fa-solid fa-floppy-disk mr-2"></i><span id="questionSubmitLabel">Simpan Soal</span>
+        </button>
+        <button type="button" id="questionResetBtn" class="clay-btn w-full mt-3 bg-white font-black py-3 text-violet-600 hidden">
+          Batal Edit / Soal Baru
+        </button>
+      </form>
+
+      <div>
+        <h2 class="text-xl font-black mb-4">Soal di Deck Ini</h2>
+        <div id="questionList" class="space-y-4"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB HASIL ================= -->
+  <section id="tab-attempts" class="mt-6 hidden">
+    <div class="clay p-6 flex flex-wrap items-end gap-4">
+      <div class="flex-1 min-w-[240px]">
+        <label class="text-sm font-black" for="attemptDeckSelect">Filter Deck</label>
+        <select id="attemptDeckSelect" class="clay-input mt-2">
+          <option value="">Semua deck</option>
+        </select>
+      </div>
+      <button id="refreshAttemptsBtn" class="clay-btn bg-white font-black px-5 py-3 text-violet-600">
+        <i class="fa-solid fa-rotate mr-2"></i>Muat Ulang
+      </button>
+    </div>
+    <div id="attemptList" class="space-y-3.5 mt-6"></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const LETTERS = ['A', 'B', 'C', 'D'];
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(message, type = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-2"></i>${escapeHtml(message)}`;
+  $('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3800);
+}
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    toast('Sesi admin habis. Sign in lagi ya.', 'error');
+    setTimeout(() => { window.location.href = '/signin'; }, 700);
+    throw new Error(json.message || 'Sesi habis.');
+  }
+  if (!res.ok || !json.success) throw new Error(json.message || 'Permintaan gagal.');
+  return json;
+}
+
+// Konfirmasi hapus (Promise-based, custom modal)
+let confirmResolve = null;
+function askConfirm(text) {
+  $('#confirmText').textContent = text;
+  const modal = $('#confirmModal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function closeConfirm(value) {
+  const modal = $('#confirmModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+  if (confirmResolve) confirmResolve(value);
+  confirmResolve = null;
+}
+$('#confirmCancel').addEventListener('click', () => closeConfirm(false));
+$('#confirmOk').addEventListener('click', () => closeConfirm(true));
+
+const state = { decks: [], questions: [], attempts: [] };
+
+// ---------------------------------------------------------------------------
+// Quill rich editor untuk isi soal
+// ---------------------------------------------------------------------------
+const quill = new Quill('#quillEditor', {
+  theme: 'snow',
+  placeholder: 'Tulis soal di sini… contoh: 「毎朝、コーヒーを＿＿。」',
+  modules: {
+    toolbar: [
+      [{ header: [1, 2, 3, false] }],
+      ['bold', 'italic', 'underline', 'strike'],
+      [{ color: [] }, { background: [] }],
+      [{ size: ['small', false, 'large', 'huge'] }],
+      [{ list: 'ordered' }, { list: 'bullet' }],
+      [{ align: [] }],
+      ['blockquote', 'code-block', 'link', 'image'],
+      ['clean'],
+    ],
+  },
+});
+
+// Input pilihan A–D + mark jawaban benar
+$('#optionInputs').innerHTML = LETTERS.map((letter) => `
+  <div>
+    <label class="text-sm font-black" for="option${letter}">
+      <span class="inline-flex w-7 h-7 rounded-full bg-violet-100 text-violet-600 items-center justify-center mr-1.5">${letter}</span>
+      Pilihan ${letter}
+    </label>
+    <textarea id="option${letter}" class="clay-input mt-2" rows="2" placeholder="Isi pilihan ${letter}…"></textarea>
+  </div>`).join('');
+
+$('#markGroup').innerHTML = LETTERS.map((letter) => `
+  <label class="mark-label relative">
+    <input type="radio" name="correctOption" value="${letter}" />
+    <span class="mark-pill"><i class="fa-solid fa-check"></i>${letter} Benar</span>
+  </label>`).join('');
+
+// ---------------------------------------------------------------------------
+// Tabs (SPA)
+// ---------------------------------------------------------------------------
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    ['decks', 'questions', 'attempts'].forEach((tab) =>
+      $('#tab-' + tab).classList.toggle('hidden', tab !== btn.dataset.tab));
+    if (btn.dataset.tab === 'attempts') loadAttempts().catch((e) => toast(e.message, 'error'));
+  });
+});
+function openTab(tab) {
+  document.querySelector(`.tab-btn[data-tab="${tab}"]`).click();
+}
+
+// ---------------------------------------------------------------------------
+// Deck: list / create / edit / delete
+// ---------------------------------------------------------------------------
+function renderStats() {
+  const totalQuestions = state.decks.reduce((sum, d) => sum + Number(d.question_count || 0), 0);
+  const published = state.decks.filter((d) => d.is_published).length;
+  const passed = state.attempts.filter((a) => a.passed).length;
+  const cards = [
+    ['fa-layer-group', 'Total Deck', state.decks.length, 'bg-violet-100 text-violet-500'],
+    ['fa-eye', 'Deck Terbit', published, 'bg-sky-100 text-sky-500'],
+    ['fa-list-check', 'Total Soal', totalQuestions, 'bg-pink-100 text-pink-500'],
+    ['fa-graduation-cap', 'Murid Lulus', passed, 'bg-emerald-100 text-emerald-500'],
+  ];
+  $('#statsRow').innerHTML = cards.map(([icon, label, value, color]) => `
+    <div class="clay p-5 flex items-center gap-4">
+      <span class="w-12 h-12 rounded-2xl ${color} flex items-center justify-center text-xl flex-none">
+        <i class="fa-solid ${icon}"></i>
+      </span>
+      <span>
+        <span class="block text-2xl font-black leading-none">${value}</span>
+        <span class="block text-xs font-bold text-slate-400 mt-1">${label}</span>
+      </span>
+    </div>`).join('');
+}
+
+function renderDecks() {
+  const wrap = $('#deckList');
+  if (!state.decks.length) {
+    wrap.innerHTML = `<div class="clay p-10 text-center text-slate-500 font-semibold">
+      <div class="text-4xl mb-2">🌸</div>Belum ada deck. Buat deck pertamamu di form sebelah.</div>`;
+  } else {
+    wrap.innerHTML = state.decks.map((deck) => `
+      <article class="clay p-6">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-black text-lg leading-snug break-words">${escapeHtml(deck.title)}</h3>
+            <p class="text-sm text-slate-500 mt-1 leading-relaxed">${escapeHtml(deck.description || '—')}</p>
+          </div>
+          <span class="flex-none text-xs font-black px-3 py-1.5 rounded-full ${deck.is_published ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'}">
+            ${deck.is_published ? 'Terbit' : 'Draft'}
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-4 text-xs font-bold">
+          <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full">${deck.question_count} soal</span>
+          <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full">Total ${deck.total_points} poin</span>
+          <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full">Lulus ≥ ${deck.pass_score}</span>
+        </div>
+        <div class="flex flex-wrap gap-2.5 mt-5">
+          <button class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white text-sm font-black px-4 py-2.5"
+                  data-action="manage" data-id="${deck.id}">
+            <i class="fa-solid fa-pen-to-square mr-1.5"></i>Kelola Soal
+          </button>
+          <a class="clay-btn bg-white text-sm font-black px-4 py-2.5 text-violet-600" href="/quiz?deck=${deck.id}" target="_blank" rel="noopener">
+            <i class="fa-solid fa-play mr-1.5"></i>Preview Quiz
+          </a>
+          <button class="clay-btn bg-white text-sm font-black px-4 py-2.5 text-sky-600" data-action="edit-deck" data-id="${deck.id}">
+            <i class="fa-solid fa-pen mr-1.5"></i>Edit
+          </button>
+          <button class="clay-btn bg-rose-100 text-sm font-black px-4 py-2.5 text-rose-500" data-action="delete-deck" data-id="${deck.id}">
+            <i class="fa-solid fa-trash mr-1.5"></i>Hapus
+          </button>
+        </div>
+      </article>`).join('');
+  }
+
+  const options = state.decks.map((d) =>
+    `<option value="${d.id}">${escapeHtml(d.title)} (${d.question_count} soal · ${d.total_points} poin)</option>`).join('');
+  const currentQ = $('#questionDeckSelect').value;
+  $('#questionDeckSelect').innerHTML = options || '<option value="">— belum ada deck —</option>';
+  if (currentQ && state.decks.some((d) => String(d.id) === currentQ)) $('#questionDeckSelect').value = currentQ;
+
+  const currentA = $('#attemptDeckSelect').value;
+  $('#attemptDeckSelect').innerHTML = '<option value="">Semua deck</option>' + options;
+  $('#attemptDeckSelect').value = currentA;
+
+  renderStats();
+  updateQuestionDeckSummary();
+}
+
+async function loadDecks() {
+  const json = await api('/api/admin/decks');
+  state.decks = json.data || [];
+  renderDecks();
+}
+
+function resetDeckForm() {
+  $('#deckForm').reset();
+  $('#deckId').value = '';
+  $('#deckPassInput').value = 70;
+  $('#deckPublishedInput').checked = true;
+  $('#deckFormTitle').innerHTML = '<i class="fa-solid fa-plus mr-2 text-violet-400"></i>Buat Deck Baru';
+  $('#deckSubmitLabel').textContent = 'Simpan Deck';
+  $('#deckResetBtn').classList.add('hidden');
+}
+$('#deckResetBtn').addEventListener('click', resetDeckForm);
+
+$('#deckForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = $('#deckId').value;
+  const payload = {
+    title: $('#deckTitleInput').value.trim(),
+    description: $('#deckDescInput').value.trim(),
+    pass_score: Number.parseInt($('#deckPassInput').value, 10),
+    is_published: $('#deckPublishedInput').checked,
+  };
+  if (!payload.title) return toast('Judul deck wajib diisi.', 'error');
+  if (!Number.isInteger(payload.pass_score) || payload.pass_score < 0) {
+    return toast('Standar kelulusan harus angka 0 atau lebih.', 'error');
+  }
+  try {
+    const json = await api(id ? `/api/admin/decks/${id}` : '/api/admin/decks', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(payload),
+    });
+    toast(json.message, 'success');
+    resetDeckForm();
+    await loadDecks();
+    if (!id && json.data?.id) {
+      $('#questionDeckSelect').value = String(json.data.id);
+      await loadQuestions();
+    }
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+$('#deckList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const deck = state.decks.find((d) => String(d.id) === btn.dataset.id);
+  if (!deck) return;
+
+  if (btn.dataset.action === 'manage') {
+    $('#questionDeckSelect').value = String(deck.id);
+    openTab('questions');
+    loadQuestions().catch((err) => toast(err.message, 'error'));
+  }
+  if (btn.dataset.action === 'edit-deck') {
+    $('#deckId').value = deck.id;
+    $('#deckTitleInput').value = deck.title;
+    $('#deckDescInput').value = deck.description || '';
+    $('#deckPassInput').value = deck.pass_score;
+    $('#deckPublishedInput').checked = Boolean(deck.is_published);
+    $('#deckFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-sky-400"></i>Edit Deck';
+    $('#deckSubmitLabel').textContent = 'Simpan Perubahan';
+    $('#deckResetBtn').classList.remove('hidden');
+    $('#deckTitleInput').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (btn.dataset.action === 'delete-deck') {
+    const ok = await askConfirm(`Deck "${deck.title}" beserta ${deck.question_count} soal dan hasil muridnya akan dihapus permanen.`);
+    if (!ok) return;
+    try {
+      const json = await api(`/api/admin/decks/${deck.id}`, { method: 'DELETE' });
+      toast(json.message, 'success');
+      resetDeckForm();
+      await loadDecks();
+      await loadQuestions();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Soal: list / create / edit / delete
+// ---------------------------------------------------------------------------
+function selectedDeck() {
+  return state.decks.find((d) => String(d.id) === $('#questionDeckSelect').value) || null;
+}
+function updateQuestionDeckSummary() {
+  const deck = selectedDeck();
+  $('#questionDeckSummary').textContent = deck
+    ? `${deck.question_count} soal ・ total ${deck.total_points} poin ・ lulus ≥ ${deck.pass_score}`
+    : 'Buat deck dulu di tab Deck Soal.';
+}
+
+function renderQuestions() {
+  const wrap = $('#questionList');
+  if (!selectedDeck()) {
+    wrap.innerHTML = `<div class="clay p-8 text-center text-slate-500 font-semibold">Belum ada deck dipilih.</div>`;
+    return;
+  }
+  if (!state.questions.length) {
+    wrap.innerHTML = `<div class="clay p-8 text-center text-slate-500 font-semibold">
+      <div class="text-4xl mb-2">📝</div>Deck ini belum punya soal. Buat soal pertama di form sebelah.</div>`;
+    return;
+  }
+  wrap.innerHTML = state.questions.map((q, i) => `
+    <article class="clay p-5">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-xs font-black bg-pink-100 text-pink-600 px-3 py-1.5 rounded-full">
+          Soal ${i + 1}
+        </span>
+        <span class="text-xs font-black bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full">${q.points} poin</span>
+      </div>
+      <div class="rich-content mt-3.5 text-[.98rem]">${q.question_html}</div>
+      <ul class="mt-3.5 space-y-1.5 text-sm font-semibold">
+        ${LETTERS.map((letter) => `
+          <li class="rounded-xl px-3.5 py-2 ${letter === q.correct_option
+            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300' : 'bg-slate-50 text-slate-500'}">
+            <strong>${letter}.</strong> ${escapeHtml(q['option_' + letter.toLowerCase()])}
+            ${letter === q.correct_option ? '<i class="fa-solid fa-circle-check ml-1"></i>' : ''}
+          </li>`).join('')}
+      </ul>
+      ${q.feedback ? `<p class="text-xs text-slate-500 font-semibold mt-3 leading-relaxed">
+        <i class="fa-solid fa-lightbulb text-amber-400 mr-1"></i>${escapeHtml(q.feedback)}</p>` : ''}
+      <div class="flex gap-2.5 mt-4">
+        <button class="clay-btn bg-white text-sm font-black px-4 py-2 text-sky-600" data-action="edit-question" data-id="${q.id}">
+          <i class="fa-solid fa-pen mr-1.5"></i>Edit
+        </button>
+        <button class="clay-btn bg-rose-100 text-sm font-black px-4 py-2 text-rose-500" data-action="delete-question" data-id="${q.id}">
+          <i class="fa-solid fa-trash mr-1.5"></i>Hapus
+        </button>
+      </div>
+    </article>`).join('');
+}
+
+async function loadQuestions() {
+  const deck = selectedDeck();
+  updateQuestionDeckSummary();
+  if (!deck) { state.questions = []; renderQuestions(); return; }
+  const json = await api(`/api/admin/decks/${deck.id}/questions`);
+  state.questions = json.data || [];
+  renderQuestions();
+}
+$('#questionDeckSelect').addEventListener('change', () =>
+  loadQuestions().catch((e) => toast(e.message, 'error')));
+
+function resetQuestionForm() {
+  $('#questionId').value = '';
+  quill.setContents([]);
+  LETTERS.forEach((letter) => { $('#option' + letter).value = ''; });
+  document.querySelectorAll('input[name="correctOption"]').forEach((r) => { r.checked = false; });
+  $('#feedbackInput').value = '';
+  $('#pointsInput').value = 10;
+  $('#questionFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-pink-400"></i>Buat Soal Pilihan Ganda';
+  $('#questionSubmitLabel').textContent = 'Simpan Soal';
+  $('#questionResetBtn').classList.add('hidden');
+}
+$('#questionResetBtn').addEventListener('click', resetQuestionForm);
+
+$('#questionForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const deck = selectedDeck();
+  if (!deck) return toast('Pilih / buat deck dulu.', 'error');
+
+  const questionHtml = quill.root.innerHTML.trim();
+  const plainText = quill.getText().trim();
+  const correct = document.querySelector('input[name="correctOption"]:checked')?.value;
+  const payload = {
+    question_html: questionHtml,
+    option_a: $('#optionA').value.trim(),
+    option_b: $('#optionB').value.trim(),
+    option_c: $('#optionC').value.trim(),
+    option_d: $('#optionD').value.trim(),
+    correct_option: correct,
+    feedback: $('#feedbackInput').value.trim(),
+    points: Number.parseInt($('#pointsInput').value, 10),
+    // sort_order tidak dikirim: server menetapkan urutan otomatis 1, 2, 3, ...
+  };
+
+  if (!plainText) return toast('Isi soal wajib diisi.', 'error');
+  for (const letter of LETTERS) {
+    if (!payload['option_' + letter.toLowerCase()]) return toast(`Pilihan ${letter} wajib diisi.`, 'error');
+  }
+  if (!correct) return toast('Tandai satu jawaban benar (A/B/C/D).', 'error');
+  if (!Number.isInteger(payload.points) || payload.points <= 0) {
+    return toast('Bobot poin harus angka lebih dari 0.', 'error');
+  }
+
+  const id = $('#questionId').value;
+  try {
+    const json = await api(id ? `/api/admin/questions/${id}` : `/api/admin/decks/${deck.id}/questions`, {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(payload),
+    });
+    toast(json.message, 'success');
+    await loadDecks();
+    await loadQuestions();
+    resetQuestionForm();
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+$('#questionList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const q = state.questions.find((item) => String(item.id) === btn.dataset.id);
+  if (!q) return;
+
+  if (btn.dataset.action === 'edit-question') {
+    $('#questionId').value = q.id;
+    quill.root.innerHTML = q.question_html;
+    LETTERS.forEach((letter) => {
+      $('#option' + letter).value = q['option_' + letter.toLowerCase()] || '';
+    });
+    document.querySelectorAll('input[name="correctOption"]').forEach((r) => {
+      r.checked = r.value === q.correct_option;
+    });
+    $('#feedbackInput').value = q.feedback || '';
+    $('#pointsInput').value = q.points;
+    $('#questionFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-sky-400"></i>Edit Soal';
+    $('#questionSubmitLabel').textContent = 'Simpan Perubahan Soal';
+    $('#questionResetBtn').classList.remove('hidden');
+    $('#questionForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('Soal dimuat ke form. Edit lalu simpan.', 'info');
+  }
+  if (btn.dataset.action === 'delete-question') {
+    const ok = await askConfirm('Soal ini akan dihapus permanen dari deck.');
+    if (!ok) return;
+    try {
+      const json = await api(`/api/admin/questions/${q.id}`, { method: 'DELETE' });
+      toast(json.message, 'success');
+      await loadDecks();
+      await loadQuestions();
+      resetQuestionForm();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Hasil murid
+// ---------------------------------------------------------------------------
+function renderAttempts() {
+  const wrap = $('#attemptList');
+  if (!state.attempts.length) {
+    wrap.innerHTML = `<div class="clay p-10 text-center text-slate-500 font-semibold">
+      <div class="text-4xl mb-2">🌱</div>Belum ada murid yang submit.</div>`;
+    return;
+  }
+  wrap.innerHTML = state.attempts.map((a) => `
+    <article class="clay px-6 py-5 flex flex-wrap items-center gap-4">
+      <span class="w-12 h-12 rounded-2xl flex-none flex items-center justify-center text-xl
+        ${a.passed ? 'bg-emerald-100' : 'bg-rose-100'}">${a.passed ? '🎉' : '🌱'}</span>
+      <div class="flex-1 min-w-[200px]">
+        <p class="font-black break-words">${escapeHtml(a.student_name)}</p>
+        <p class="text-xs text-slate-500 font-semibold mt-0.5">
+          ${escapeHtml(a.deck_title)} ・ ${escapeHtml(a.meeting_label)} ・
+          ${new Date(a.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+        </p>
+      </div>
+      <div class="text-right">
+        <p class="text-xl font-black ${a.passed ? 'text-emerald-600' : 'text-rose-500'}">${a.score} / ${a.total_score}</p>
+        <p class="text-xs font-black ${a.passed ? 'text-emerald-500' : 'text-rose-400'}">
+          ${a.passed ? '合格 PASSED' : 'BELUM LULUS'}
+        </p>
+      </div>
+    </article>`).join('');
+}
+
+async function loadAttempts() {
+  const deckId = $('#attemptDeckSelect').value;
+  const json = await api('/api/admin/attempts' + (deckId ? `?deck_id=${deckId}` : ''));
+  state.attempts = json.data || [];
+  renderAttempts();
+  renderStats();
+}
+$('#attemptDeckSelect').addEventListener('change', () =>
+  loadAttempts().catch((e) => toast(e.message, 'error')));
+$('#refreshAttemptsBtn').addEventListener('click', () =>
+  loadAttempts().then(() => toast('Hasil murid dimuat ulang.', 'success')).catch((e) => toast(e.message, 'error')));
+
+// ---------------------------------------------------------------------------
+// Sign out + init
+// ---------------------------------------------------------------------------
+$('#signoutBtn').addEventListener('click', async () => {
+  try { await api('/api/auth/signout', { method: 'POST', body: '{}' }); } catch { /* tetap keluar */ }
+  toast('Sampai jumpa, Sensei.', 'success');
+  setTimeout(() => { window.location.href = '/signin'; }, 500);
+});
+
+(async function init() {
+  try {
+    await loadDecks();
+    await loadQuestions();
+    resetQuestionForm();
+    await loadAttempts();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+})();
+</script>
+</body>
+</html>

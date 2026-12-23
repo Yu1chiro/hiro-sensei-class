@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Sign In — Hiro Sensei Class</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<style>
+  body{font-family:ui-rounded,"Hiragino Maru Gothic ProN","Segoe UI",system-ui,sans-serif;
+    background:linear-gradient(145deg,#fdf2f8,#eef2ff 50%,#ecfeff);min-height:100vh;color:#3f3d56}
+  .clay{background:rgba(255,255,255,.85);border-radius:2.2rem;
+    box-shadow:16px 16px 34px rgba(148,140,190,.30),-10px -10px 24px rgba(255,255,255,.95),
+    inset 3px 3px 8px rgba(255,255,255,.95),inset -4px -4px 10px rgba(196,181,253,.30)}
+  .clay-btn{border-radius:9999px;box-shadow:6px 6px 14px rgba(148,140,190,.35),-4px -4px 10px #fff,
+    inset 2px 2px 5px rgba(255,255,255,.8),inset -3px -3px 6px rgba(0,0,0,.08);transition:.18s}
+  .clay-btn:hover{transform:translateY(-2px)} .clay-btn:disabled{opacity:.6;transform:none}
+  .pin-box{width:3.1rem;height:3.8rem;text-align:center;font-size:1.6rem;font-weight:900;color:#6d28d9;
+    background:#f5f3ff;border:none;border-radius:1.1rem;outline:none;
+    box-shadow:inset 4px 4px 9px rgba(167,139,250,.35),inset -4px -4px 9px #fff}
+  .pin-box:focus{box-shadow:inset 4px 4px 9px rgba(167,139,250,.35),inset -4px -4px 9px #fff,0 0 0 3px #ddd6fe}
+  @media(max-width:420px){.pin-box{width:2.55rem;height:3.3rem}}
+  #toastWrap{position:fixed;top:1rem;right:1rem;z-index:9999;display:flex;flex-direction:column;gap:.6rem;max-width:min(92vw,360px)}
+  .toast{border-radius:1.25rem;padding:.85rem 1rem;font-size:.9rem;font-weight:600;
+    box-shadow:10px 10px 24px rgba(100,90,150,.30),inset 2px 2px 6px rgba(255,255,255,.9);animation:toastIn .25s ease both}
+  .toast.success{background:#d1fae5}.toast.error{background:#ffe4e6}.toast.info{background:#dbeafe}
+  @keyframes toastIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+  .shake{animation:shake .35s ease}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+</style>
+</head>
+<body class="flex items-center justify-center px-5 py-10">
+<div id="toastWrap" aria-live="polite"></div>
+
+<main id="card" class="clay w-full max-w-md p-8 sm:p-10 text-center">
+  <div class="w-20 h-20 mx-auto rounded-[1.6rem] bg-gradient-to-br from-violet-300 to-pink-200
+              flex items-center justify-center text-3xl text-violet-600 shadow-inner">
+    <i class="fa-solid fa-lock"></i>
+  </div>
+  <h1 class="text-2xl font-black mt-5">Admin Sign In</h1>
+  <p class="text-sm text-slate-500 mt-1">Masukkan PIN 6 digit untuk membuka dashboard.</p>
+
+  <form id="pinForm" class="mt-7" autocomplete="off">
+    <div class="flex justify-center gap-2 sm:gap-2.5" id="pinBoxes">
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 1" />
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 2" />
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 3" />
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 4" />
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 5" />
+      <input class="pin-box" inputmode="numeric" pattern="[0-9]" maxlength="1" aria-label="Digit PIN 6" />
+    </div>
+    <button id="submitBtn" type="submit"
+      class="clay-btn mt-7 w-full bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3.5">
+      <i class="fa-solid fa-right-to-bracket mr-2"></i>Masuk Dashboard
+    </button>
+  </form>
+
+  <a href="/" class="inline-block mt-5 text-sm font-bold text-violet-500 hover:text-violet-700">
+    <i class="fa-solid fa-arrow-left mr-1"></i>Kembali ke deck soal
+  </a>
+</main>
+
+<script>
+const boxes = [...document.querySelectorAll('.pin-box')];
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(message, type = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-2"></i>${escapeHtml(message)}`;
+  document.querySelector('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3600);
+}
+
+boxes.forEach((box, i) => {
+  box.addEventListener('input', () => {
+    box.value = box.value.replace(/\D/g, '').slice(-1);
+    box.type = box.value ? 'password' : 'text';
+    if (box.value && i < boxes.length - 1) boxes[i + 1].focus();
+    if (boxes.every((b) => b.value)) document.querySelector('#pinForm').requestSubmit();
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !box.value && i > 0) boxes[i - 1].focus();
+  });
+  box.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    digits.split('').forEach((d, j) => { boxes[j].value = d; boxes[j].type = 'password'; });
+    if (digits.length === 6) document.querySelector('#pinForm').requestSubmit();
+    else if (digits.length) boxes[digits.length].focus();
+  });
+});
+boxes[0].focus();
+
+let submitting = false;
+document.querySelector('#pinForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (submitting) return;
+  const pin = boxes.map((b) => b.value).join('');
+  if (!/^\d{6}$/.test(pin)) return toast('PIN harus tepat 6 digit angka.', 'error');
+
+  submitting = true;
+  const btn = document.querySelector('#submitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Memeriksa PIN…';
+  try {
+    const res = await fetch('/api/auth/signin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Sign in gagal.');
+    toast('Selamat datang, Sensei.', 'success');
+    setTimeout(() => { window.location.href = '/dashboard'; }, 450);
+  } catch (err) {
+    toast(err.message, 'error');
+    const card = document.querySelector('#card');
+    card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    boxes.forEach((b) => { b.value = ''; b.type = 'text'; });
+    boxes[0].focus();
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>Masuk Dashboard';
+    submitting = false;
+  }
+});
+</script>
+</body>
+</html>

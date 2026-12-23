@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cek Hasil Ujian — Hiro Sensei Class</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-pink-50 via-indigo-50 to-cyan-50 font-sans text-[#3f3d56]">
+<div id="toastWrap" aria-live="polite" class="fixed right-4 top-4 z-[9999] flex max-w-[min(92vw,360px)] flex-col gap-2.5"></div>
+
+<main class="mx-auto max-w-4xl px-5 py-10 sm:py-14">
+  <a href="/" class="text-sm font-bold text-violet-500"><i class="fa-solid fa-arrow-left mr-1"></i>Semua deck</a>
+
+  <!-- ===== Form cek hasil: cukup nama + deck ===== -->
+  <section class="mt-4 rounded-[2rem] bg-white/80 p-7 shadow-[14px_14px_30px_rgba(148,140,190,0.28),-10px_-10px_24px_rgba(255,255,255,0.95),inset_3px_3px_8px_rgba(255,255,255,0.95),inset_-4px_-4px_10px_rgba(196,181,253,0.28)] sm:p-10">
+    <p class="text-xs font-black uppercase tracking-widest text-violet-400">
+      <i class="fa-solid fa-certificate mr-2"></i>Cek Hasil Ujian
+    </p>
+    <h1 class="mt-2 text-3xl font-black leading-tight sm:text-4xl">Your &amp; Results <span class="text-violet-500">試験の失格</span></h1>
+    <p class="mt-3 leading-relaxed text-slate-500">
+      Browser tertutup setelah ujian, atau lupa mengunduh sertifikat? Tenang — hasilmu aman disini.
+      Masukkan <strong>nama persis seperti saat ujian</strong> dan pilih <strong>deck</strong>-nya.
+      Kalau ada kendala tanya Sensei ya!
+    </p>
+
+    <form id="checkForm" class="mt-8 space-y-5">
+      <div>
+        <label class="text-sm font-black" for="studentName">
+          <i class="fa-solid fa-user mr-2 text-violet-400"></i>Nama Lengkap
+        </label>
+        <input id="studentName" placeholder="Contoh: Ayu Lestari" maxlength="120" autocomplete="name"
+          class="mt-2 w-full rounded-[1.3rem] bg-[#fbfaff] px-5 py-4 font-bold shadow-[inset_5px_5px_12px_rgba(167,139,250,0.20),inset_-4px_-4px_10px_#fff] outline-none focus:shadow-[inset_5px_5px_12px_rgba(167,139,250,0.20),inset_-4px_-4px_10px_#fff,0_0_0_3px_#c4b5fd]" />
+      </div>
+      <div>
+        <label class="text-sm font-black" for="deckSelect">
+          <i class="fa-solid fa-layer-group mr-2 text-pink-400"></i>Deck Soal
+        </label>
+        <select id="deckSelect"
+          class="mt-2 w-full rounded-[1.3rem] bg-[#fbfaff] px-5 py-4 font-bold shadow-[inset_5px_5px_12px_rgba(167,139,250,0.20),inset_-4px_-4px_10px_#fff] outline-none focus:shadow-[inset_5px_5px_12px_rgba(167,139,250,0.20),inset_-4px_-4px_10px_#fff,0_0_0_3px_#c4b5fd]">
+          <option value="">Memuat deck…</option>
+        </select>
+      </div>
+
+      <div id="notFoundBox" class="hidden rounded-[1.4rem] border-2 border-rose-200 bg-rose-50 p-4 text-sm leading-relaxed text-rose-700">
+        <p class="font-black"><i class="fa-solid fa-circle-question mr-2"></i>Hasil Tidak Ditemukan</p>
+        <p id="notFoundText" class="mt-1"></p>
+      </div>
+
+      <button id="checkBtn" type="submit"
+        class="w-full rounded-full bg-gradient-to-r from-violet-400 to-pink-400 py-4 text-lg font-black text-white shadow-[6px_6px_14px_rgba(148,140,190,0.35),-4px_-4px_10px_#fff,inset_2px_2px_5px_rgba(255,255,255,0.8),inset_-3px_-3px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55">
+        <i class="fa-solid fa-magnifying-glass mr-2"></i>Cek Hasil Saya
+      </button>
+    </form>
+  </section>
+
+  <!-- ===== Hasil + sertifikat ===== -->
+  <section id="resultSection" class="mt-10 hidden">
+    <div class="rounded-[2rem] bg-white/80 p-7 text-center shadow-[14px_14px_30px_rgba(148,140,190,0.28),-10px_-10px_24px_rgba(255,255,255,0.95),inset_3px_3px_8px_rgba(255,255,255,0.95),inset_-4px_-4px_10px_rgba(196,181,253,0.28)] sm:p-10">
+      <div id="resultIcon" class="text-6xl"></div>
+      <h2 id="resultTitle" class="mt-3 text-3xl font-black sm:text-4xl"></h2>
+      <p id="resultText" class="mx-auto mt-3 max-w-xl leading-relaxed text-slate-500"></p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <span class="rounded-full bg-violet-100 px-5 py-3 font-black text-violet-600">
+          <i class="fa-solid fa-star mr-2"></i>Skor <span id="resultScore"></span>
+        </span>
+        <span class="rounded-full bg-emerald-100 px-5 py-3 font-black text-emerald-600">
+          <i class="fa-solid fa-flag mr-2"></i>Lulus <span id="resultPass"></span>
+        </span>
+        <span class="rounded-full bg-sky-100 px-5 py-3 font-black text-sky-600">
+          <i class="fa-solid fa-calendar-day mr-2"></i><span id="resultDate"></span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Sertifikat portrait gaya lembar hasil JLPT: lulus 合格 Passed, tidak lulus 不合格 Not Passed -->
+    <div id="certWrap" class="mx-auto mt-8 max-w-[620px] [container-type:inline-size]">
+      <div id="certificate" class="relative min-h-[141.4cqw] w-full overflow-hidden rounded-md border border-[#d9c9a6] bg-[#f4edda] bg-[radial-gradient(circle_at_16%_10%,rgba(214,192,150,0.35),transparent_38%),radial-gradient(circle_at_86%_90%,rgba(214,192,150,0.30),transparent_40%),repeating-linear-gradient(0deg,rgba(176,154,112,0.07)_0_1px,transparent_1px_5px),repeating-linear-gradient(90deg,rgba(176,154,112,0.07)_0_1px,transparent_1px_5px),repeating-linear-gradient(45deg,rgba(255,255,255,0.20)_0_2px,transparent_2px_7px),linear-gradient(165deg,#f8f2e2,#f1e8d2_55%,#eadfc6)] px-[7cqw] py-[5cqw] font-sans text-[#22201d] shadow-[0_24px_50px_rgba(100,80,50,0.28)]">
+        <div class="flex min-h-[131.4cqw] flex-col">
+          <div class="flex items-center justify-between">
+            <div class="relative h-[8.5cqw] w-[8.5cqw] shrink-0">
+              <div class="absolute inset-0 flex items-center justify-center rounded-full bg-pink-100/70 text-[5.5cqw]">🌸</div>
+              <img src="https://ik.imagekit.io/souhinasstes/terakata-logo.jpg" alt="Logo kiri" crossorigin="anonymous"
+                   onerror="this.remove()" class="relative h-full w-full object-contain" />
+            </div>
+            <p class="text-[2.6cqw] font-bold uppercase tracking-[0.4em] text-[#6b5d45]">Terakata Class</p>
+            <div class="relative h-[8.5cqw] w-[8.5cqw] shrink-0">
+              <div class="absolute inset-0 flex items-center justify-center rounded-full bg-violet-100/70 text-[5.5cqw]">🎌</div>
+              <img src="https://ik.imagekit.io/souhinasstes/hiro-logo.png" alt="Logo kanan" crossorigin="anonymous"
+                   onerror="this.remove()" class="relative h-full w-full object-contain" />
+            </div>
+          </div>
+
+          <h3 class="mt-[2cqw] text-center text-[5cqw] font-extrabold leading-[1.35] tracking-[0.06em]">日本語試験 合否結果通知書</h3>
+          <p class="text-center text-[4.2cqw] font-extrabold leading-[1.35]">Japanese-Language Test</p>
+          <p class="text-center text-[5.6cqw] font-extrabold leading-[1.3]">Test Result</p>
+
+          <div class="mt-[3cqw]">
+            <p class="text-[3.4cqw] font-medium leading-[1.75]">受験日 <span id="certDateJp"></span></p>
+            <p class="text-[3.4cqw] font-medium leading-[1.75]">Test Date <span id="certDateEn"></span></p>
+          </div>
+
+          <div class="mt-[1.2cqw]">
+            <div class="mt-[1.5cqw] flex items-baseline justify-between gap-[4cqw]">
+              <span class="shrink-0 text-[3.4cqw] font-medium">受験レベル Level:</span>
+              <span id="certDeck" class="break-words text-right text-[4.2cqw] font-extrabold leading-[1.25]"></span>
+            </div>
+            <div class="mt-[1.5cqw] flex items-baseline justify-between gap-[4cqw]">
+              <span class="shrink-0 text-[3.4cqw] font-medium">回 Pertemuan:</span>
+              <span id="certMeeting" class="break-words text-right text-[4.2cqw] font-extrabold leading-[1.25]"></span>
+            </div>
+            <div class="mt-[1.5cqw] flex items-baseline justify-between gap-[4cqw]">
+              <span class="shrink-0 text-[3.4cqw] font-medium">氏名 Name:</span>
+              <span id="certName" class="break-words text-right text-[5.4cqw] font-extrabold leading-[1.25]"></span>
+            </div>
+          </div>
+
+          <div class="mt-[3.5cqw] border-[0.38cqw] border-[#5a564e] p-[2.6cqw]">
+            <div class="grid grid-cols-[1.25fr_1fr_1fr_1.35fr] border-[0.3cqw] border-[#5a564e] bg-[rgba(255,253,246,0.35)]">
+              <div class="col-span-3 flex flex-col items-center justify-center gap-[0.6cqw] border-b-[0.3cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[2.9cqw] font-semibold leading-[1.5]">得点区分別得点<br />Scores by Scoring Section</div>
+              <div class="row-span-2 flex flex-col items-center justify-center gap-[0.6cqw] border-b-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[3.1cqw] font-semibold leading-[1.5]">総合得点<br />Total Score</div>
+
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-b-[0.3cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[2.55cqw] font-semibold leading-[1.55]">得点<br />Score</div>
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-b-[0.3cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[2.55cqw] font-semibold leading-[1.55]">合格基準<br />Pass Mark</div>
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-b-[0.3cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[2.55cqw] font-semibold leading-[1.55]">正答数<br />Correct Answers</div>
+
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[4cqw] font-bold" id="certScore"></div>
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[4cqw] font-bold" id="certPassScore"></div>
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] border-r-[0.3cqw] border-[#5a564e] px-[1.2cqw] py-[1.35cqw] text-center text-[4cqw] font-bold" id="certCorrect"></div>
+              <div class="flex flex-col items-center justify-center gap-[0.6cqw] px-[1.2cqw] py-[1.35cqw] text-center text-[4.8cqw] font-extrabold" id="certTotal"></div>
+            </div>
+
+            <div class="my-[1.1cqw] text-center text-[5.2cqw] font-extrabold leading-[1.15]">↓</div>
+
+            <div class="flex items-stretch gap-[3.5cqw]">
+              <div id="certResultBox" class="flex flex-1 items-center justify-center border-[0.38cqw] border-[#5a564e] px-[1cqw] py-[2.4cqw] text-center text-[5cqw] font-bold tracking-[0.12em]">合格 Passed</div>
+              <!-- STEMPEL: kotak merah 合格 / kotak abu 不合格, isinya kanji saja -->
+              <div id="certStamp" class="relative flex h-[16.5cqw] w-[16.5cqw] shrink-0 -rotate-3 items-center justify-center border-[1cqw] border-[#c0392b] bg-[rgba(255,252,245,0.35)] text-[#c0392b] before:absolute before:inset-[1.1cqw] before:border-[0.35cqw] before:border-[rgba(192,57,43,0.75)] before:content-['']">
+                <span id="certStampKanji" class="text-[5.4cqw] font-extrabold leading-[1.15] tracking-[0.04em]">合格</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-auto flex items-end justify-between pt-[3cqw] text-[2.7cqw] font-semibold tracking-[0.1em] text-[#6b5d45]">
+            <span id="certNo"></span>
+            <span class="text-right">
+              <span class="text-[4.2cqw] font-extrabold tracking-normal text-[#33302a]">Hiro Sensei</span><br />
+              Instructor
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-5 flex flex-wrap justify-center gap-3">
+      <button id="downloadPng" class="rounded-full bg-gradient-to-r from-violet-400 to-pink-400 px-6 py-3.5 font-black text-white shadow-[6px_6px_14px_rgba(148,140,190,0.35),-4px_-4px_10px_#fff,inset_2px_2px_5px_rgba(255,255,255,0.8),inset_-3px_-3px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55">
+        <i class="fa-solid fa-image mr-2"></i>Download PNG
+      </button>
+      <button id="downloadJpg" class="rounded-full bg-white px-6 py-3.5 font-black text-violet-600 shadow-[6px_6px_14px_rgba(148,140,190,0.35),-4px_-4px_10px_#fff,inset_2px_2px_5px_rgba(255,255,255,0.8),inset_-3px_-3px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55">
+        <i class="fa-solid fa-file-image mr-2"></i>Download JPG
+      </button>
+    </div>
+
+    <h3 class="mb-5 mt-12 text-2xl font-black">
+      <i class="fa-solid fa-lightbulb mr-2 text-violet-400"></i>Pembahasan Jawabanmu
+    </h3>
+    <div id="reviewList" class="space-y-5"></div>
+  </section>
+
+  <footer class="pt-12 text-center text-xs font-semibold text-slate-400">Hiro Sensei Class ・ がんばって！</footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const LETTERS = ['A', 'B', 'C', 'D'];
+const state = { studentName: '', lastPassed: false };
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(message, type = 'info') {
+  const el = document.createElement('div');
+  const bg = type === 'success' ? 'bg-emerald-100' : type === 'error' ? 'bg-rose-100' : 'bg-blue-100';
+  el.className = 'rounded-[1.25rem] px-4 py-3.5 text-sm font-semibold shadow-[10px_10px_24px_rgba(100,90,150,0.30),inset_2px_2px_6px_rgba(255,255,255,0.9)] ' + bg;
+  el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-2"></i>${escapeHtml(message)}`;
+  $('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3800);
+}
+
+// Daftar deck untuk dropdown (deck terbit saja)
+async function loadDecks() {
+  try {
+    const res = await fetch('/api/decks');
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Gagal memuat deck.');
+    const decks = json.data || [];
+    $('#deckSelect').innerHTML = decks.length
+      ? '<option value="">— Pilih deck soal —</option>' + decks.map((d) =>
+          `<option value="${d.id}">${escapeHtml(d.title)} (${d.question_count} soal)</option>`).join('')
+      : '<option value="">Belum ada deck yang diterbitkan</option>';
+    // Boleh preselect dari URL: /check-results-student?deck=3
+    const wanted = new URLSearchParams(location.search).get('deck');
+    if (wanted && decks.some((d) => String(d.id) === wanted)) $('#deckSelect').value = wanted;
+  } catch (err) {
+    $('#deckSelect').innerHTML = '<option value="">Gagal memuat deck</option>';
+    toast(err.message, 'error');
+  }
+}
+
+function showResult(result) {
+  state.studentName = result.student_name;
+  state.lastPassed = result.passed;
+  $('#notFoundBox').classList.add('hidden');
+  $('#resultSection').classList.remove('hidden');
+
+  $('#resultIcon').textContent = result.passed ? '🎉' : '🌱';
+  $('#resultTitle').textContent = result.passed ? '合格！ Kamu Lulus!' : 'Belum Lulus, Tetap Semangat!';
+  $('#resultText').textContent = result.passed
+    ? `Ini hasil ujianmu, ${result.student_name}. Sertifikat 合格 PASSED ada di bawah — download dan simpan baik-baik ya.`
+    : `${result.student_name}, ini hasil ujianmu. Sertifikat 不合格 NOT PASSED ada di bawah; pelajari pembahasannya ya.`;
+  $('#resultScore').textContent = `${result.score} / ${result.total_score}`;
+  $('#resultPass').textContent = `≥ ${result.pass_score}`;
+  $('#resultDate').textContent = new Date(result.created_at).toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta',
+  });
+
+  // Sertifikat portrait: lulus = 合格 Passed, tidak lulus = 不合格 Not Passed.
+  $('#certName').textContent = result.student_name;
+  $('#certDeck').textContent = result.deck_title;
+  $('#certMeeting').textContent = result.meeting_label;
+  $('#certScore').textContent = `${result.score}/${result.total_score}`;
+  $('#certPassScore').textContent = `≥ ${result.pass_score}`;
+  const correctCount = result.results.filter((r) => r.is_correct).length;
+  $('#certCorrect').textContent = `${correctCount}/${result.results.length}`;
+  $('#certTotal').textContent = `${result.score}/${result.total_score}`;
+
+  const examDate = new Date(result.created_at || Date.now());
+  const jpWeekday = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+  const wibParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
+  }).formatToParts(examDate);
+  const part = (type) => {
+    const found = wibParts.find((p) => p.type === type);
+    return found ? found.value : '';
+  };
+  const weekdayIndex = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(part('weekday'));
+  $('#certDateJp').textContent =
+    `${part('year')}年 ${part('month')}月 ${part('day')}日 (${jpWeekday[weekdayIndex] || ''})`;
+  $('#certDateEn').textContent = examDate.toLocaleDateString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', weekday: 'short', timeZone: 'Asia/Jakarta',
+  }).replace(/^(\w{3}),\s*(.*)$/, '$2 ($1)');
+
+  $('#certResultBox').textContent = result.passed ? '合格 Passed' : '不合格 Not Passed';
+  const stamp = $('#certStamp');
+  const stampKanji = $('#certStampKanji');
+  stamp.classList.toggle('border-[#c0392b]', result.passed);
+  stamp.classList.toggle('text-[#c0392b]', result.passed);
+  stamp.classList.toggle('before:border-[rgba(192,57,43,0.75)]', result.passed);
+  stamp.classList.toggle('border-[#6d625c]', !result.passed);
+  stamp.classList.toggle('text-[#6d625c]', !result.passed);
+  stamp.classList.toggle('before:border-[rgba(109,98,92,0.75)]', !result.passed);
+  stampKanji.classList.toggle('text-[5.4cqw]', result.passed);
+  stampKanji.classList.toggle('tracking-[0.04em]', result.passed);
+  stampKanji.classList.toggle('text-[3.9cqw]', !result.passed);
+  stampKanji.classList.toggle('tracking-normal', !result.passed);
+  stampKanji.textContent = result.passed ? '合格' : '不合格';
+  $('#certNo').textContent = result.attempt_id
+    ? 'No. HSC-' + String(result.attempt_id).padStart(6, '0') : '';
+
+  $('#reviewList').innerHTML = result.questions.map((q, i) => {
+    const r = result.results.find((x) => x.question_id === q.id) || {};
+    return `
+    <article class="rounded-[2rem] bg-white/80 p-6 shadow-[14px_14px_30px_rgba(148,140,190,0.28),-10px_-10px_24px_rgba(255,255,255,0.95),inset_3px_3px_8px_rgba(255,255,255,0.95),inset_-4px_-4px_10px_rgba(196,181,253,0.28)] sm:p-8">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span class="rounded-full px-3.5 py-2 text-xs font-black ${r.is_correct ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-500'}">
+          <i class="fa-solid ${r.is_correct ? 'fa-circle-check' : 'fa-circle-xmark'} mr-1"></i>
+          Soal ${i + 1} ・ ${r.earned}/${r.points} poin
+        </span>
+        <span class="text-xs font-bold text-slate-400">
+          Jawabanmu: <strong>${r.picked || '—'}</strong> ・ Benar: <strong class="text-emerald-600">${r.correct_option}</strong>
+        </span>
+      </div>
+      <div class="mt-5 break-words text-[1.08rem] leading-[1.85] [overflow-wrap:anywhere] [&_a]:text-violet-600 [&_a]:underline [&_blockquote]:mb-[0.85em] [&_blockquote]:rounded-r-2xl [&_blockquote]:border-l-[5px] [&_blockquote]:border-violet-300 [&_blockquote]:bg-violet-50 [&_blockquote]:px-4 [&_blockquote]:py-3 [&_blockquote]:text-[#5b5675] [&_code]:rounded-md [&_code]:bg-violet-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[0.92em] [&_h1]:mb-[0.6em] [&_h1]:mt-[0.4em] [&_h1]:text-[1.7em] [&_h1]:font-black [&_h1]:leading-[1.35] [&_h2]:mb-[0.6em] [&_h2]:mt-[0.4em] [&_h2]:text-[1.4em] [&_h2]:font-black [&_h2]:leading-[1.4] [&_h3]:mb-[0.55em] [&_h3]:mt-[0.4em] [&_h3]:text-[1.18em] [&_h3]:font-extrabold [&_h3]:leading-[1.45] [&_img]:mx-auto [&_img]:my-2 [&_img]:block [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-[1.1rem] [&_li]:my-1 [&_ol]:mb-[0.85em] [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-[0.85em] [&_p:last-child]:mb-0 [&_pre]:mb-[0.85em] [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-2xl [&_pre]:bg-[#2e2a4f] [&_pre]:p-4 [&_pre]:text-[0.9em] [&_pre]:leading-[1.6] [&_pre]:text-violet-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:mb-[0.85em] [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-violet-200 [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-violet-200 [&_th]:px-3 [&_th]:py-2 [&_ul]:mb-[0.85em] [&_ul]:list-disc [&_ul]:pl-6 [&_.ql-align-center]:text-center [&_.ql-align-justify]:text-justify [&_.ql-align-right]:text-right [&_.ql-size-huge]:text-[1.8em] [&_.ql-size-large]:text-[1.35em] [&_.ql-size-small]:text-[0.8em] [&_rt]:text-[0.55em] [&_rt]:text-[#8b85b8]">${q.question_html}</div>
+      <div class="mt-5 grid gap-2.5 sm:grid-cols-2">
+        ${LETTERS.map((letter) => `
+          <div class="rounded-2xl px-4 py-3 text-sm font-semibold leading-relaxed
+            ${letter === r.correct_option ? 'bg-emerald-50 text-emerald-700 ring-2 ring-emerald-300'
+              : letter === r.picked ? 'bg-rose-50 text-rose-600 ring-2 ring-rose-300'
+              : 'bg-slate-50 text-slate-500'}">
+            <strong>${letter}.</strong> ${escapeHtml(q['option_' + letter.toLowerCase()])}
+            ${letter === r.correct_option ? '<i class="fa-solid fa-check ml-1"></i>' : ''}
+          </div>`).join('')}
+      </div>
+      ${r.feedback ? `
+        <div class="mt-5 rounded-[1.3rem] border-2 border-violet-100 bg-violet-50 p-4 text-sm leading-relaxed">
+          <p class="font-black text-violet-600"><i class="fa-solid fa-lightbulb mr-2"></i>Feedback Sensei</p>
+          <p class="mt-1 whitespace-pre-wrap break-words">${escapeHtml(r.feedback)}</p>
+        </div>` : ''}
+    </article>`;
+  }).join('');
+
+  $('#resultSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast(result.passed ? '合格！ Sertifikat PASSED siap diunduh.' : 'Hasil ditemukan. Sertifikat NOT PASSED siap diunduh.',
+        result.passed ? 'success' : 'info');
+}
+
+$('#checkForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#studentName').value.trim();
+  const deckId = $('#deckSelect').value;
+  if (!name) return toast('Isi namamu dulu ya.', 'error');
+  if (!deckId) return toast('Pilih deck soalnya dulu ya.', 'error');
+
+  const btn = $('#checkBtn');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Mencari hasilmu…';
+  try {
+    const res = await fetch('/api/check-result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_name: name, deck_id: Number(deckId) }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 404) {
+      $('#resultSection').classList.add('hidden');
+      $('#notFoundText').textContent = json.message ||
+        'Tidak ada hasil atas nama itu di deck ini. Periksa lagi ejaan namamu — harus sama persis seperti saat ujian — dan pastikan deck-nya benar.';
+      $('#notFoundBox').classList.remove('hidden');
+      return;
+    }
+    if (!res.ok || !json.success) throw new Error(json.message || 'Gagal mengecek hasil.');
+    showResult(json.data);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+});
+
+// Download sertifikat PNG / JPG
+async function downloadCertificate(format) {
+  const btn = format === 'png' ? $('#downloadPng') : $('#downloadJpg');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Membuat gambar…';
+  try {
+    const canvas = await html2canvas($('#certificate'), {
+      scale: 2.5,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+    });
+    const link = document.createElement('a');
+    const safeName = state.studentName.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'murid';
+    link.download = `Sertifikat-${state.lastPassed ? '合格-PASSED' : '不合格-NOT-PASSED'}-${safeName}.${format === 'png' ? 'png' : 'jpg'}`;
+    link.href = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 0.95);
+    link.click();
+    toast('Sertifikat berhasil diunduh.', 'success');
+  } catch (err) {
+    toast('Gagal membuat gambar sertifikat. Coba lagi ya.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+$('#downloadPng').addEventListener('click', () => downloadCertificate('png'));
+$('#downloadJpg').addEventListener('click', () => downloadCertificate('jpg'));
+
+loadDecks();
+</script>
+</body>
+</html>

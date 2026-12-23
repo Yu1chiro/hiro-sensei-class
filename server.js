@@ -249,6 +249,7 @@ const view = (file) => (req, res) => res.sendFile(path.join(__dirname, 'public',
 
 app.get('/', view('index.html'));
 app.get('/quiz', view('quiz.html'));
+app.get('/check-results-student', view('check-results-student.html'));
 app.get('/signin', (req, res) => {
   if (getAdmin(req)) return res.redirect('/dashboard');
   return view('signin.html')(req, res);
@@ -423,6 +424,78 @@ app.post('/api/decks/:id/check-attempt', asyncRoute(async (req, res) => {
     pool, deckId, normalizeStudentName(studentName), studentKey, fingerprintHash);
   if (existing) return res.status(409).json(alreadyTakenPayload(existing));
   return res.json({ success: true, data: { already_taken: false } });
+}));
+
+
+/**
+ * Cek hasil ujian murid: cukup nama + deck.
+ * Untuk murid yang browsernya tertutup setelah ujian / lupa unduh sertifikat.
+ * Nama dicocokkan ternormalisasi (huruf besar/kecil & spasi berlebih dianggap
+ * sama), tapi ejaannya harus sama persis seperti saat ujian.
+ * Catatan: siapa pun yang tahu nama persis murid + deck-nya bisa melihat hasil
+ * ini — itu konsekuensi akses tanpa akun, sesuai permintaan penggunaan pribadi.
+ */
+app.post('/api/check-result', asyncRoute(async (req, res) => {
+  const studentName = cleanText(req.body.student_name ?? req.body.studentName, 120);
+  const deckId = Number.parseInt(req.body.deck_id ?? req.body.deckId, 10);
+  if (!studentName) return res.status(400).json({ success: false, message: 'Nama wajib diisi.' });
+  if (!Number.isInteger(deckId)) return res.status(400).json({ success: false, message: 'Pilih deck soalnya dulu ya.' });
+
+  const attemptRes = await pool.query(
+    `SELECT a.id, a.student_name, a.meeting_label, a.score, a.total_score, a.passed,
+            a.answers, a.created_at, d.title AS deck_title, d.pass_score
+       FROM attempts a JOIN decks d ON d.id = a.deck_id
+      WHERE a.deck_id = $1 AND a.student_name_norm = $2
+      ORDER BY a.created_at DESC
+      LIMIT 1`,
+    [deckId, normalizeStudentName(studentName)]
+  );
+  if (!attemptRes.rows.length) {
+    return res.status(404).json({
+      success: false,
+      code: 'RESULT_NOT_FOUND',
+      message: 'Tidak ada hasil atas nama itu di deck ini. Periksa lagi ejaan namamu — harus sama persis seperti saat ujian — dan pastikan deck-nya benar. Kalau tetap tidak ketemu, tanya Sensei ya.',
+    });
+  }
+  const attempt = attemptRes.rows[0];
+  const answers = (attempt.answers && typeof attempt.answers === 'object') ? attempt.answers : {};
+
+  const qRes = await pool.query(
+    `SELECT id, question_html, option_a, option_b, option_c, option_d,
+            correct_option, feedback, points
+       FROM questions WHERE deck_id = $1 ORDER BY sort_order ASC, id ASC`,
+    [deckId]
+  );
+  const results = qRes.rows.map((q) => {
+    const picked = cleanText(answers[q.id] ?? answers[String(q.id)], 1).toUpperCase() || null;
+    const isCorrect = picked === q.correct_option;
+    return {
+      question_id: q.id,
+      picked,
+      correct_option: q.correct_option,
+      is_correct: isCorrect,
+      feedback: q.feedback,
+      points: q.points,
+      earned: isCorrect ? q.points : 0,
+    };
+  });
+
+  return res.json({
+    success: true,
+    data: {
+      attempt_id: attempt.id,
+      created_at: attempt.created_at,
+      student_name: attempt.student_name,
+      meeting_label: attempt.meeting_label,
+      deck_title: attempt.deck_title,
+      score: attempt.score,
+      total_score: attempt.total_score,
+      pass_score: attempt.pass_score,
+      passed: attempt.passed,
+      questions: qRes.rows.map(({ correct_option, feedback, ...q }) => q),
+      results,
+    },
+  });
 }));
 
 /** Penilaian di server: murid tidak bisa mengintip kunci dari network tab. */

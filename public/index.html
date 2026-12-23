@@ -16,6 +16,24 @@
     inset 2px 2px 5px rgba(255,255,255,.8),inset -3px -3px 6px rgba(0,0,0,.08);transition:.18s}
   .clay-btn:hover{transform:translateY(-2px)} .clay-btn:active{transform:translateY(1px)}
   .deck-card{transition:.2s} .deck-card:hover{transform:translateY(-5px)}
+
+  /* ===== Hero ===== */
+  .hero{position:relative;overflow:hidden}
+  .hero-blob{position:absolute;border-radius:9999px;filter:blur(46px);pointer-events:none}
+  .hero-kanji{position:absolute;font-weight:900;color:rgba(167,139,250,.13);line-height:1;
+    pointer-events:none;user-select:none}
+  .logo-frame{position:relative;background:rgba(255,255,255,.9);border-radius:2.2rem;
+    box-shadow:14px 14px 30px rgba(148,140,190,.30),-10px -10px 24px rgba(255,255,255,.95),
+    inset 3px 3px 8px rgba(255,255,255,.95),inset -4px -4px 10px rgba(196,181,253,.30)}
+  .logo-frame img{position:relative;width:100%;height:100%;object-fit:contain;padding:1.1rem}
+  .float-slow{animation:floatY 5s ease-in-out infinite}
+  .float-slower{animation:floatY 6.5s ease-in-out infinite reverse}
+  @keyframes floatY{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  .stamp-mini{width:5.2rem;height:5.2rem;border:4px solid #c0392b;color:#c0392b;border-radius:.9rem;
+    display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.55rem;
+    transform:rotate(-8deg);background:rgba(255,252,245,.75);
+    box-shadow:inset 0 0 0 2px rgba(192,57,43,.35),8px 8px 18px rgba(148,140,190,.30)}
+
   #toastWrap{position:fixed;top:1rem;right:1rem;z-index:9999;display:flex;flex-direction:column;gap:.6rem;max-width:min(92vw,360px)}
   .toast{border-radius:1.25rem;padding:.85rem 1rem;font-size:.9rem;font-weight:600;color:#3f3d56;
     box-shadow:10px 10px 24px rgba(100,90,150,.30),inset 2px 2px 6px rgba(255,255,255,.9);
@@ -27,18 +45,100 @@
 <body>
 <div id="toastWrap" aria-live="polite"></div>
 
-<header class="max-w-6xl mx-auto px-5 pt-10 pb-4 flex items-start justify-between gap-4">
-  <div>
-    <p class="text-sm font-bold tracking-widest text-violet-400 uppercase"><i class="fa-solid fa-graduation-cap mr-2"></i>Hiro Sensei Class</p>
-    <h1 class="text-3xl sm:text-5xl font-black mt-2 leading-tight">Pilih Deck Soal <span class="text-violet-500">試験</span></h1>
-    <p class="mt-3 text-slate-500 max-w-xl">Pilih deck ujianmu, isi nama dan pertemuan hari ini, lalu kerjakan dengan tenang. Lulus = sertifikat 合格 menunggumu.</p>
-  </div>
-  <a href="/signin" class="clay-btn shrink-0 bg-white/80 px-4 py-2.5 text-sm font-bold text-violet-600">
-    <i class="fa-solid fa-lock mr-2"></i>Admin
-  </a>
+<!-- ================= HERO ================= -->
+<header class="max-w-6xl mx-auto px-5 pt-8 sm:pt-12">
+  <section class="clay hero px-6 py-10 sm:px-12 sm:py-14">
+    <div class="hero-blob w-72 h-72 bg-pink-300/50 -top-24 -left-20"></div>
+    <div class="hero-blob w-80 h-80 bg-violet-300/50 -bottom-32 -right-16"></div>
+    <div class="hero-blob w-52 h-52 bg-sky-200/60 top-10 right-1/3"></div>
+    <span class="hero-kanji text-[9rem] sm:text-[13rem] -right-4 -top-8">合格</span>
+    <span class="hero-kanji text-[6rem] sm:text-[8rem] left-2 -bottom-10">試験</span>
+
+    <div class="relative grid lg:grid-cols-2 gap-10 items-center">
+      <!-- Teks hero -->
+      <div>
+        <p class="inline-flex items-center gap-2 bg-white/80 text-violet-500 text-xs sm:text-sm font-black
+                  tracking-widest uppercase px-4 py-2 rounded-full shadow-inner">
+          <i class="fa-solid fa-graduation-cap"></i>Hiro Sensei Class
+        </p>
+        <h1 class="text-4xl sm:text-6xl font-black mt-5 leading-[1.08]">
+          Nihongo Test,<br />
+        
+        </h1>
+        <p class="mt-5 text-slate-500 text-base sm:text-lg leading-relaxed max-w-xl">
+          Pilih deck ujianmu, isi nama dan pertemuan hari ini, lalu kerjakan dengan tenang.
+          Selesai ujian kamu langsung dapat skor, pembahasan, dan sertifikat hasil
+          <strong class="text-slate-600">合格 Passed</strong> atau <strong class="text-slate-600">不合格 Not Passed</strong>.
+        </p>
+
+        <div class="flex flex-wrap gap-3 mt-7">
+          <a href="#deckSection"
+             class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black px-7 py-4">
+            <i class="fa-solid fa-layer-group mr-2"></i>Lihat Deck Soal
+          </a>
+          <span class="clay-btn bg-white/85 font-black px-6 py-4 text-violet-600">
+            <i class="fa-solid fa-certificate mr-2"></i>Sertifikat Portrait
+          </span>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5 mt-7 text-xs sm:text-sm font-bold">
+          <span class="bg-violet-100 text-violet-600 px-3.5 py-2 rounded-full">
+            <i class="fa-solid fa-layer-group mr-1.5"></i><span id="heroDeckCount">…</span> deck tersedia
+          </span>
+          <span class="bg-sky-100 text-sky-600 px-3.5 py-2 rounded-full">
+            <i class="fa-solid fa-list-check mr-1.5"></i><span id="heroQuestionCount">…</span> total soal
+          </span>
+          <span class="bg-emerald-100 text-emerald-600 px-3.5 py-2 rounded-full">
+            <i class="fa-solid fa-lightbulb mr-1.5"></i>Feedback tiap soal
+          </span>
+          <span class="bg-amber-100 text-amber-600 px-3.5 py-2 rounded-full">
+            <i class="fa-solid fa-shield-halved mr-1.5"></i>Anti pindah tab
+          </span>
+        </div>
+      </div>
+
+      <!-- Dua logo -->
+      <div class="relative mx-auto w-full max-w-md lg:max-w-none">
+        <div class="flex items-end justify-center gap-5 sm:gap-7">
+          <figure class="text-center">
+            <div class="logo-frame float-slow w-36 h-36 sm:w-48 sm:h-48">
+              <div class="absolute inset-0 rounded-[2.2rem] bg-pink-100 flex items-center justify-center text-5xl">🌸</div>
+              <img src="https://ik.imagekit.io/souhinasstes/terakata-logo.jpg" alt="Logo Terakata Class"
+                   crossorigin="anonymous" onerror="this.remove()" />
+            </div>
+            <figcaption class="mt-3 font-black text-sm text-slate-500">Terakata Class</figcaption>
+          </figure>
+
+          <figure class="text-center">
+            <div class="logo-frame float-slower w-40 h-40 sm:w-56 sm:h-56">
+              <div class="absolute inset-0 rounded-[2.2rem] bg-violet-100 flex items-center justify-center text-5xl">🎌</div>
+              <img src="https://ik.imagekit.io/souhinasstes/hiro-logo.png" alt="Logo Hiro Sensei Class"
+                   crossorigin="anonymous" onerror="this.remove()" />
+            </div>
+            <figcaption class="mt-3 font-black text-sm text-slate-500">Hiro Sensei Class</figcaption>
+          </figure>
+        </div>
+
+        <div class="stamp-mini absolute -bottom-2 left-2 sm:left-8">合格</div>
+        <span class="absolute top-0 right-2 sm:right-8 text-3xl float-slow" aria-hidden="true">🌸</span>
+        <span class="absolute bottom-14 right-0 text-2xl float-slower" aria-hidden="true">✨</span>
+      </div>
+    </div>
+  </section>
 </header>
 
-<main class="max-w-6xl mx-auto px-5 pb-16">
+<!-- ================= DECK ================= -->
+<main id="deckSection" class="max-w-6xl mx-auto px-5 pt-12 pb-16 scroll-mt-6">
+  <div class="flex items-end justify-between gap-4 flex-wrap mb-6">
+    <div>
+      <p class="text-xs font-black tracking-widest text-violet-400 uppercase">
+        <i class="fa-solid fa-layer-group mr-2"></i>Deck Soal
+      </p>
+      <h2 class="text-3xl sm:text-4xl font-black mt-1.5">Pilih Deck Soal <span class="text-violet-500">試験</span></h2>
+    </div>
+    <p class="text-sm text-slate-500 font-semibold">がんばって！ Kerjakan dengan jujur ya.</p>
+  </div>
+
   <div id="stateLoading" class="clay p-10 text-center text-slate-500 font-semibold">
     <i class="fa-solid fa-spinner fa-spin text-2xl text-violet-400 block mb-3"></i>Memuat deck soal…
   </div>
@@ -62,7 +162,7 @@ function toast(message, type = 'info') {
   el.className = 'toast ' + type;
   el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-2"></i>${escapeHtml(message)}`;
   $('#toastWrap').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3600);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3800);
 }
 
 const pastel = [
@@ -81,6 +181,12 @@ async function loadDecks() {
     if (!res.ok || !json.success) throw new Error(json.message || 'Gagal memuat deck.');
     $('#stateLoading').classList.add('hidden');
     const decks = json.data || [];
+
+    // Statistik hero mengikuti data deck asli
+    $('#heroDeckCount').textContent = decks.length;
+    $('#heroQuestionCount').textContent =
+      decks.reduce((sum, deck) => sum + Number(deck.question_count || 0), 0);
+
     if (!decks.length) { $('#stateEmpty').classList.remove('hidden'); return; }
 
     $('#deckGrid').innerHTML = decks.map((deck, i) => `
@@ -89,7 +195,7 @@ async function loadDecks() {
                     flex items-center justify-center text-2xl shadow-inner mb-4">
           <i class="fa-solid fa-layer-group"></i>
         </div>
-        <h2 class="text-xl font-black leading-snug">${escapeHtml(deck.title)}</h2>
+        <h3 class="text-xl font-black leading-snug">${escapeHtml(deck.title)}</h3>
         <p class="text-sm text-slate-500 mt-2 leading-relaxed flex-1">${escapeHtml(deck.description || 'Ujian pilihan ganda. Baca soal baik-baik, lalu pilih jawaban terbaikmu.')}</p>
         <div class="flex flex-wrap gap-2 mt-4 text-xs font-bold">
           <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-list-check mr-1"></i>${deck.question_count} soal</span>
@@ -104,6 +210,8 @@ async function loadDecks() {
   } catch (err) {
     $('#stateLoading').classList.add('hidden');
     $('#stateEmpty').classList.remove('hidden');
+    $('#heroDeckCount').textContent = '0';
+    $('#heroQuestionCount').textContent = '0';
     toast(err.message, 'error');
   }
 }

@@ -72,12 +72,14 @@ CREATE TABLE IF NOT EXISTS attempts (
   answers       JSONB NOT NULL DEFAULT '{}'::jsonb,
   student_key   TEXT,
   student_name_norm TEXT,
+  fingerprint_hash TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Migrasi DB lama (aman dijalankan berulang)
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_key TEXT;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_name_norm TEXT;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS fingerprint_hash TEXT;
 UPDATE attempts
    SET student_name_norm = lower(regexp_replace(trim(student_name), '\\s+', ' ', 'g'))
  WHERE student_name_norm IS NULL;
@@ -86,6 +88,7 @@ CREATE INDEX IF NOT EXISTS idx_questions_deck_order ON questions(deck_id, sort_o
 CREATE INDEX IF NOT EXISTS idx_attempts_deck_created ON attempts(deck_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attempts_deck_name_norm ON attempts(deck_id, student_name_norm);
 CREATE INDEX IF NOT EXISTS idx_attempts_deck_student_key ON attempts(deck_id, student_key);
+CREATE INDEX IF NOT EXISTS idx_attempts_deck_fingerprint ON attempts(deck_id, fingerprint_hash);
 `;
 
 async function initDb() {
@@ -291,18 +294,31 @@ app.get('/api/auth/me', (req, res) => {
 // ---------------------------------------------------------------------------
 // Aturan sekali take per deck:
 // satu murid hanya boleh submit SATU kali untuk deck yang sama.
-// Identitas murid = nama ternormalisasi (trim, spasi diringkas, lowercase)
-// ATAU cookie perangkat hiro_student_id. Jadi ganti ejaan nama di browser
-// yang sama tetap ketahuan, dan nama sama di perangkat lain tetap tertahan.
+// Identitas murid dicek dari TIGA lapis, salah satu cocok = sudah pernah take:
+//   1. nama ternormalisasi (trim, spasi diringkas, lowercase),
+//   2. unique ID perangkat (UUID persisten dari browser murid + cookie
+//      httpOnly hiro_student_id sebagai cadangan),
+//   3. fingerprint perangkat (hash dari sinyal browser/perangkat yang
+//      dikirim quiz.html, disimpan sebagai hash SHA-256 ber-pepper).
+// Jadi murid yang retake dengan mengganti nama tetap tertahan selama
+// perangkat/browser-nya sama, walau cookie dan localStorage dibersihkan,
+// karena fingerprint-nya tetap sama.
 // Retake hanya terbuka lagi bila admin menghapus hasil murid di dashboard.
-// Catatan jujur: murid yang ganti nama DAN ganti browser/perangkat (cookie
-// bersih) masih bisa lolos — tanpa akun murid, itu batas wajarnya.
+// Catatan jujur: ganti perangkat/browser lain bisa mengubah fingerprint,
+// dan sebaliknya perangkat bersama (mis. laptop kelas dipakai bergantian)
+// bisa menahan murid lain di deck yang sama — admin hapus hasil untuk membuka.
 // ---------------------------------------------------------------------------
 function normalizeStudentName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function getOrCreateStudentKey(req, res) {
+  // Unique ID persisten dari browser murid (localStorage) diprioritaskan,
+  // cookie httpOnly jadi cadangan kalau localStorage dibersihkan.
+  const fromClient = cleanText(req.body?.device_id ?? req.body?.deviceId, 80);
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fromClient)) {
+    return fromClient.toLowerCase();
+  }
   const existing = parseCookies(req)[STUDENT_COOKIE];
   if (existing && /^[A-Za-z0-9-]{16,80}$/.test(existing)) return existing;
   const key = crypto.randomUUID();
@@ -316,15 +332,26 @@ function getOrCreateStudentKey(req, res) {
   return key;
 }
 
-async function findExistingAttempt(client, deckId, studentNameNorm, studentKey) {
+/** Fingerprint mentah dari browser tidak disimpan apa adanya: hash + pepper. */
+function getFingerprintHash(req) {
+  const raw = cleanText(req.body?.device_fingerprint ?? req.body?.deviceFingerprint, 512);
+  if (!/^[A-Za-z0-9._-]{16,512}$/.test(raw)) return null;
+  return crypto.createHash('sha256').update(`${JWT_SECRET}:${raw}`).digest('hex');
+}
+
+async function findExistingAttempt(client, deckId, studentNameNorm, studentKey, fingerprintHash) {
   const { rows } = await client.query(
     `SELECT id, student_name, meeting_label, score, total_score, passed, created_at
        FROM attempts
       WHERE deck_id = $1
-        AND (student_name_norm = $2 OR (student_key IS NOT NULL AND student_key = $3))
+        AND (
+          student_name_norm = $2
+          OR (student_key IS NOT NULL AND student_key = $3)
+          OR ($4::text IS NOT NULL AND fingerprint_hash IS NOT NULL AND fingerprint_hash = $4)
+        )
       ORDER BY created_at ASC
       LIMIT 1`,
-    [deckId, studentNameNorm, studentKey]
+    [deckId, studentNameNorm, studentKey, fingerprintHash]
   );
   return rows[0] || null;
 }
@@ -391,7 +418,9 @@ app.post('/api/decks/:id/check-attempt', asyncRoute(async (req, res) => {
   }
 
   const studentKey = getOrCreateStudentKey(req, res);
-  const existing = await findExistingAttempt(pool, deckId, normalizeStudentName(studentName), studentKey);
+  const fingerprintHash = getFingerprintHash(req);
+  const existing = await findExistingAttempt(
+    pool, deckId, normalizeStudentName(studentName), studentKey, fingerprintHash);
   if (existing) return res.status(409).json(alreadyTakenPayload(existing));
   return res.json({ success: true, data: { already_taken: false } });
 }));
@@ -449,6 +478,7 @@ app.post('/api/decks/:id/submit', asyncRoute(async (req, res) => {
   // transaksi + advisory lock supaya dua submit bersamaan tidak dua-duanya lolos.
   const studentKey = getOrCreateStudentKey(req, res);
   const studentNameNorm = normalizeStudentName(studentName);
+  const fingerprintHash = getFingerprintHash(req);
   const client = await pool.connect();
   let saved;
   try {
@@ -457,17 +487,22 @@ app.post('/api/decks/:id/submit', asyncRoute(async (req, res) => {
       [`attempt:${deckId}:name:${studentNameNorm}`]);
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
       [`attempt:${deckId}:key:${studentKey}`]);
+    if (fingerprintHash) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`attempt:${deckId}:fp:${fingerprintHash}`]);
+    }
 
-    const existing = await findExistingAttempt(client, deckId, studentNameNorm, studentKey);
+    const existing = await findExistingAttempt(
+      client, deckId, studentNameNorm, studentKey, fingerprintHash);
     if (existing) {
       await client.query('ROLLBACK');
       return res.status(409).json(alreadyTakenPayload(existing));
     }
 
     saved = await client.query(
-      `INSERT INTO attempts (deck_id, student_name, meeting_label, score, total_score, passed, answers, student_key, student_name_norm)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) RETURNING id, created_at`,
-      [deckId, studentName, meetingLabel, score, totalScore, passed, JSON.stringify(answers), studentKey, studentNameNorm]
+      `INSERT INTO attempts (deck_id, student_name, meeting_label, score, total_score, passed, answers, student_key, student_name_norm, fingerprint_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) RETURNING id, created_at`,
+      [deckId, studentName, meetingLabel, score, totalScore, passed, JSON.stringify(answers), studentKey, studentNameNorm, fingerprintHash]
     );
     await client.query('COMMIT');
   } catch (err) {

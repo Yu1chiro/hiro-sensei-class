@@ -379,6 +379,102 @@ function toast(message, type = 'info') {
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; setTimeout(() => el.remove(), 320); }, 3800);
 }
 
+
+// ---------------------------------------------------------------------------
+// Identitas perangkat murid untuk aturan sekali take per deck:
+// 1. Unique ID persisten (UUID di localStorage) — dibuat otomatis saat
+//    pertama kali membuka quiz, dipakai terus di perangkat/browser ini.
+// 2. Fingerprint perangkat — hash dari sinyal browser/perangkat (canvas,
+//    WebGL renderer, layar, zona waktu, bahasa, CPU, dll). Tetap sama
+//    walau nama diganti dan cookie/localStorage dibersihkan.
+// Keduanya dikirim ke server saat cek attempt dan submit; server yang
+// memutuskan sudah pernah take atau belum.
+// ---------------------------------------------------------------------------
+function getDeviceUniqueId() {
+  const KEY = 'hiro_student_unix_id';
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+      id = crypto.randomUUID();
+      localStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return null; // localStorage diblokir: server pakai cookie + fingerprint
+  }
+}
+
+async function sha256Hex(text) {
+  if (crypto?.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback konteks non-secure: FNV-1a 64-bit x4 (cukup untuk fingerprint)
+  let out = '';
+  for (let seed = 0; seed < 4; seed++) {
+    let hash = 0xcbf29ce484222325n ^ BigInt(seed);
+    for (const ch of text) {
+      hash ^= BigInt(ch.codePointAt(0));
+      hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+    }
+    out += hash.toString(16).padStart(16, '0');
+  }
+  return out;
+}
+
+let cachedFingerprint = null;
+async function getDeviceFingerprint() {
+  if (cachedFingerprint) return cachedFingerprint;
+  const signals = [
+    navigator.userAgent,
+    navigator.language,
+    (navigator.languages || []).join(','),
+    navigator.platform || '',
+    navigator.hardwareConcurrency || '',
+    navigator.deviceMemory || '',
+    navigator.maxTouchPoints || 0,
+    `${screen.width}x${screen.height}x${screen.colorDepth}`,
+    Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+    new Date().getTimezoneOffset(),
+  ];
+
+  // Canvas fingerprint: hasil render teks/bentuk khas tiap perangkat+GPU
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 280; canvas.height = 60;
+    const ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'top';
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#f60';
+    ctx.fillRect(10, 10, 90, 24);
+    ctx.fillStyle = '#069';
+    ctx.fillText('Hiro Sensei 合格 🌸', 12, 14);
+    ctx.fillStyle = 'rgba(102,204,0,.7)';
+    ctx.fillText('Hiro Sensei 合格 🌸', 14, 16);
+    signals.push(canvas.toDataURL());
+  } catch { /* canvas diblokir: sinyal lain tetap dipakai */ }
+
+  // WebGL renderer: nama GPU/driver khas perangkat
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    if (gl && ext) {
+      signals.push(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL));
+      signals.push(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+    }
+  } catch { /* WebGL tidak tersedia */ }
+
+  cachedFingerprint = await sha256Hex(signals.join('|'));
+  return cachedFingerprint;
+}
+
+async function deviceIdentity() {
+  return {
+    device_id: getDeviceUniqueId(),
+    device_fingerprint: await getDeviceFingerprint(),
+  };
+}
+
 const state = {
   deck: null,
   questions: [],
@@ -471,7 +567,7 @@ $('#identityForm').addEventListener('submit', async (e) => {
     const checkRes = await fetch(`/api/decks/${state.deck.id}/check-attempt`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ student_name: name }),
+      body: JSON.stringify({ student_name: name, ...(await deviceIdentity()) }),
     });
     const checkJson = await checkRes.json().catch(() => ({}));
     if (checkRes.status === 409 || checkJson.code === 'ALREADY_TAKEN') {
@@ -606,6 +702,7 @@ $('#confirmOk').addEventListener('click', async () => {
         student_name: state.studentName,
         meeting_label: state.meetingLabel,
         answers: state.answers,
+        ...(await deviceIdentity()),
       }),
     });
     const json = await res.json();

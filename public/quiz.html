@@ -189,7 +189,13 @@
             <li>Jangan berpindah tab, aplikasi, atau jendela. Sekali berpindah, layar menghitam dan progress direset.</li>
             <li>Teks soal tidak bisa dicopy.</li>
             <li>Ujian berjalan dalam mode layar penuh.</li>
+            <li><strong>Setiap deck hanya bisa dikerjakan satu kali.</strong> Tidak ada retake, kecuali Sensei menghapus hasilmu di dashboard.</li>
           </ul>
+        </div>
+
+        <div id="alreadyTakenBox" class="hidden rounded-[1.4rem] bg-rose-50 border-2 border-rose-200 p-4 text-sm leading-relaxed text-rose-700">
+          <p class="font-black"><i class="fa-solid fa-lock mr-2"></i>Sudah Pernah Mengerjakan</p>
+          <p id="alreadyTakenText" class="mt-1"></p>
         </div>
 
         <button id="startBtn" type="submit" disabled
@@ -255,8 +261,9 @@
         </div>
       </div>
       <div class="flex gap-3 justify-center flex-wrap mt-7">
-        <button id="retryBtn" class="clay-btn bg-white font-black px-6 py-3.5 text-violet-600">
-          <i class="fa-solid fa-rotate-right mr-2"></i>Kerjakan Lagi
+        <button id="retryBtn" disabled title="Setiap deck hanya bisa dikerjakan satu kali"
+          class="clay-btn bg-slate-100 font-black px-6 py-3.5 text-slate-400 cursor-not-allowed">
+          <i class="fa-solid fa-lock mr-2"></i>Sudah Mengerjakan
         </button>
         <a href="/" class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black px-6 py-3.5">
           <i class="fa-solid fa-layer-group mr-2"></i>Deck Lain
@@ -454,6 +461,45 @@ $('#identityForm').addEventListener('submit', async (e) => {
   if (!name) return toast('Nama wajib diisi dulu ya.', 'error');
   if (!meeting) return toast('Pertemuan hari ini wajib diisi dulu ya.', 'error');
 
+  // Sekali take per deck: cek ke server dulu sebelum ujian dimulai.
+  const startBtn = $('#startBtn');
+  const startBtnOriginal = startBtn.innerHTML;
+  startBtn.disabled = true;
+  startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Mengecek…';
+  try {
+    const checkRes = await fetch(`/api/decks/${state.deck.id}/check-attempt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_name: name }),
+    });
+    const checkJson = await checkRes.json().catch(() => ({}));
+    if (checkRes.status === 409 || checkJson.code === 'ALREADY_TAKEN') {
+      const taken = checkJson.data || {};
+      const when = taken.created_at
+        ? new Date(taken.created_at).toLocaleString('id-ID', {
+            day: 'numeric', month: 'long', year: 'numeric',
+            hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta',
+          }) + ' WIB'
+        : '-';
+      $('#alreadyTakenText').textContent =
+        `Deck ini sudah pernah dikerjakan atas nama ${taken.student_name || name} (${when}, skor ${taken.score}/${taken.total_score}). ` +
+        'Ujian hanya bisa diambil satu kali per deck. Kalau Sensei mengizinkan retake, admin harus menghapus hasilmu dulu di dashboard.';
+      $('#alreadyTakenBox').classList.remove('hidden');
+      toast('Deck ini sudah pernah kamu kerjakan. Tidak bisa retake.', 'error');
+      return;
+    }
+    if (!checkRes.ok || !checkJson.success) {
+      throw new Error(checkJson.message || 'Gagal mengecek riwayat ujian.');
+    }
+    $('#alreadyTakenBox').classList.add('hidden');
+  } catch (err) {
+    toast(err.message, 'error');
+    return;
+  } finally {
+    startBtn.disabled = false;
+    startBtn.innerHTML = startBtnOriginal;
+  }
+
   state.studentName = name;
   state.meetingLabel = meeting;
   state.answers = {};
@@ -562,6 +608,16 @@ $('#confirmOk').addEventListener('click', async () => {
       }),
     });
     const json = await res.json();
+    if (res.status === 409 || json.code === 'ALREADY_TAKEN') {
+      state.examActive = false;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      showView('viewIdentity');
+      $('#alreadyTakenText').textContent = json.message ||
+        'Deck ini sudah pernah dikerjakan. Ujian hanya bisa diambil satu kali per deck.';
+      $('#alreadyTakenBox').classList.remove('hidden');
+      toast('Sudah pernah mengerjakan deck ini. Tidak bisa retake.', 'error');
+      return;
+    }
     if (!res.ok || !json.success) throw new Error(json.message || 'Submit gagal.');
     finishExam(json.data);
   } catch (err) {
@@ -655,11 +711,8 @@ function finishExam(result) {
         result.passed ? 'success' : 'info');
 }
 
-$('#retryBtn').addEventListener('click', () => {
-  state.answers = {};
-  state.current = 0;
-  showView('viewIdentity');
-});
+// Tidak ada retake: tombol "Sudah Mengerjakan" sengaja nonaktif.
+// Retake hanya terbuka bila admin menghapus hasil murid di dashboard.
 
 // ---------------------------------------------------------------------------
 // Download sertifikat PNG / JPG

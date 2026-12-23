@@ -11,6 +11,7 @@ const PORT = Number(process.env.PORT || 3000);
 const ADMIN_PIN = String(process.env.ADMIN_PIN || '');
 const JWT_SECRET = String(process.env.JWT_SECRET || '');
 const COOKIE_NAME = 'hiro_admin_token';
+const STUDENT_COOKIE = 'hiro_student_id';
 const TIMEZONE = /^[A-Za-z_+\-/]+$/.test(process.env.APP_TIMEZONE || '')
   ? process.env.APP_TIMEZONE
   : 'Asia/Jakarta';
@@ -69,11 +70,22 @@ CREATE TABLE IF NOT EXISTS attempts (
   total_score   INTEGER NOT NULL,
   passed        BOOLEAN NOT NULL,
   answers       JSONB NOT NULL DEFAULT '{}'::jsonb,
+  student_key   TEXT,
+  student_name_norm TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Migrasi DB lama (aman dijalankan berulang)
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_key TEXT;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_name_norm TEXT;
+UPDATE attempts
+   SET student_name_norm = lower(regexp_replace(trim(student_name), '\\s+', ' ', 'g'))
+ WHERE student_name_norm IS NULL;
+
 CREATE INDEX IF NOT EXISTS idx_questions_deck_order ON questions(deck_id, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_attempts_deck_created ON attempts(deck_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attempts_deck_name_norm ON attempts(deck_id, student_name_norm);
+CREATE INDEX IF NOT EXISTS idx_attempts_deck_student_key ON attempts(deck_id, student_key);
 `;
 
 async function initDb() {
@@ -275,6 +287,66 @@ app.get('/api/auth/me', (req, res) => {
   res.json({ success: true, admin: Boolean(getAdmin(req)) });
 });
 
+
+// ---------------------------------------------------------------------------
+// Aturan sekali take per deck:
+// satu murid hanya boleh submit SATU kali untuk deck yang sama.
+// Identitas murid = nama ternormalisasi (trim, spasi diringkas, lowercase)
+// ATAU cookie perangkat hiro_student_id. Jadi ganti ejaan nama di browser
+// yang sama tetap ketahuan, dan nama sama di perangkat lain tetap tertahan.
+// Retake hanya terbuka lagi bila admin menghapus hasil murid di dashboard.
+// Catatan jujur: murid yang ganti nama DAN ganti browser/perangkat (cookie
+// bersih) masih bisa lolos — tanpa akun murid, itu batas wajarnya.
+// ---------------------------------------------------------------------------
+function normalizeStudentName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function getOrCreateStudentKey(req, res) {
+  const existing = parseCookies(req)[STUDENT_COOKIE];
+  if (existing && /^[A-Za-z0-9-]{16,80}$/.test(existing)) return existing;
+  const key = crypto.randomUUID();
+  res.cookie(STUDENT_COOKIE, key, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 24 * 365, // 1 tahun
+    path: '/',
+  });
+  return key;
+}
+
+async function findExistingAttempt(client, deckId, studentNameNorm, studentKey) {
+  const { rows } = await client.query(
+    `SELECT id, student_name, meeting_label, score, total_score, passed, created_at
+       FROM attempts
+      WHERE deck_id = $1
+        AND (student_name_norm = $2 OR (student_key IS NOT NULL AND student_key = $3))
+      ORDER BY created_at ASC
+      LIMIT 1`,
+    [deckId, studentNameNorm, studentKey]
+  );
+  return rows[0] || null;
+}
+
+function alreadyTakenPayload(attempt) {
+  return {
+    success: false,
+    code: 'ALREADY_TAKEN',
+    message: 'Kamu sudah pernah mengerjakan deck ini. Ujian hanya bisa diambil satu kali per deck. Kalau Sensei mengizinkan retake, admin harus menghapus hasilmu dulu di dashboard.',
+    data: {
+      already_taken: true,
+      attempt_id: attempt.id,
+      student_name: attempt.student_name,
+      meeting_label: attempt.meeting_label,
+      score: attempt.score,
+      total_score: attempt.total_score,
+      passed: attempt.passed,
+      created_at: attempt.created_at,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // API publik (murid)
 // ---------------------------------------------------------------------------
@@ -301,6 +373,27 @@ app.get('/api/decks/:id/quiz', asyncRoute(async (req, res) => {
     [deckId]
   );
   return res.json({ success: true, data: { deck: deckRes.rows[0], questions: qRes.rows } });
+}));
+
+
+/** Cek sebelum mulai: deck ini sudah pernah dikerjakan murid ini? */
+app.post('/api/decks/:id/check-attempt', asyncRoute(async (req, res) => {
+  const deckId = Number.parseInt(req.params.id, 10);
+  const studentName = cleanText(req.body.student_name ?? req.body.studentName, 120);
+  if (!studentName) return res.status(400).json({ success: false, message: 'Nama wajib diisi.' });
+
+  const deckRes = await pool.query(
+    'SELECT id FROM decks WHERE id = $1 AND is_published = TRUE',
+    [deckId]
+  );
+  if (!deckRes.rows.length) {
+    return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
+  }
+
+  const studentKey = getOrCreateStudentKey(req, res);
+  const existing = await findExistingAttempt(pool, deckId, normalizeStudentName(studentName), studentKey);
+  if (existing) return res.status(409).json(alreadyTakenPayload(existing));
+  return res.json({ success: true, data: { already_taken: false } });
 }));
 
 /** Penilaian di server: murid tidak bisa mengintip kunci dari network tab. */
@@ -352,11 +445,37 @@ app.post('/api/decks/:id/submit', asyncRoute(async (req, res) => {
   // Standar kelulusan per deck (default 70). Contoh: total 80, pass_score 70.
   const passed = score >= deck.pass_score;
 
-  const saved = await pool.query(
-    `INSERT INTO attempts (deck_id, student_name, meeting_label, score, total_score, passed, answers)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id, created_at`,
-    [deckId, studentName, meetingLabel, score, totalScore, passed, JSON.stringify(answers)]
-  );
+  // Sekali take per deck, ditegakkan di server (bukan cuma di UI):
+  // transaksi + advisory lock supaya dua submit bersamaan tidak dua-duanya lolos.
+  const studentKey = getOrCreateStudentKey(req, res);
+  const studentNameNorm = normalizeStudentName(studentName);
+  const client = await pool.connect();
+  let saved;
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`attempt:${deckId}:name:${studentNameNorm}`]);
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`attempt:${deckId}:key:${studentKey}`]);
+
+    const existing = await findExistingAttempt(client, deckId, studentNameNorm, studentKey);
+    if (existing) {
+      await client.query('ROLLBACK');
+      return res.status(409).json(alreadyTakenPayload(existing));
+    }
+
+    saved = await client.query(
+      `INSERT INTO attempts (deck_id, student_name, meeting_label, score, total_score, passed, answers, student_key, student_name_norm)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) RETURNING id, created_at`,
+      [deckId, studentName, meetingLabel, score, totalScore, passed, JSON.stringify(answers), studentKey, studentNameNorm]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 
   return res.json({
     success: true,
@@ -479,6 +598,28 @@ app.get('/api/admin/attempts', requireAdminApi, asyncRoute(async (req, res) => {
     params
   );
   res.json({ success: true, data: rows });
+}));
+
+
+/**
+ * Hapus hasil murid. Ini satu-satunya jalan membuka retake:
+ * setelah baris attempt ini hilang, murid bisa take deck yang sama lagi.
+ */
+app.delete('/api/admin/attempts/:id', requireAdminApi, asyncRoute(async (req, res) => {
+  const found = await pool.query(
+    `SELECT a.id, a.student_name, d.title AS deck_title
+       FROM attempts a JOIN decks d ON d.id = a.deck_id
+      WHERE a.id = $1`,
+    [Number.parseInt(req.params.id, 10)]
+  );
+  if (!found.rows.length) return res.status(404).json({ success: false, message: 'Hasil murid tidak ditemukan.' });
+  const row = found.rows[0];
+  await pool.query('DELETE FROM attempts WHERE id = $1', [row.id]);
+  return res.json({
+    success: true,
+    message: `Hasil ${row.student_name} di deck "${row.deck_title}" dihapus. Murid sekarang bisa retake deck ini.`,
+    data: row,
+  });
 }));
 
 // ---------------------------------------------------------------------------

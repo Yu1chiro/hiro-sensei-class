@@ -203,6 +203,11 @@
         <i class="fa-solid fa-rotate mr-2"></i>Muat Ulang
       </button>
     </div>
+    <p class="text-sm text-slate-500 font-semibold mt-4 leading-relaxed">
+      <i class="fa-solid fa-lock mr-1.5 text-violet-400"></i>
+      Setiap murid hanya bisa take <strong>satu kali per deck</strong>.
+      Untuk mengizinkan retake, hapus hasil muridnya di sini — setelah terhapus, murid bisa mengerjakan deck itu lagi.
+    </p>
     <div id="attemptList" class="space-y-3.5 mt-6"></div>
   </section>
 </main>
@@ -648,6 +653,10 @@ function renderAttempts() {
         <p class="text-xs font-black ${a.passed ? 'text-emerald-500' : 'text-rose-400'}">
           ${a.passed ? '合格 PASSED' : 'BELUM LULUS'}
         </p>
+        <button class="clay-btn bg-rose-100 text-xs font-black px-3.5 py-2 mt-2.5 text-rose-500"
+                data-action="delete-attempt" data-id="${a.id}">
+          <i class="fa-solid fa-trash mr-1"></i>Hapus Hasil
+        </button>
       </div>
     </article>`).join('');
 }
@@ -659,6 +668,22 @@ async function loadAttempts() {
   renderAttempts();
   renderStats();
 }
+
+$('#attemptList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action="delete-attempt"]');
+  if (!btn) return;
+  const attempt = state.attempts.find((a) => String(a.id) === btn.dataset.id);
+  if (!attempt) return;
+  const ok = await askConfirm(
+    `Hasil ${attempt.student_name} di deck "${attempt.deck_title}" (skor ${attempt.score}/${attempt.total_score}) akan dihapus permanen. ` +
+    'Setelah dihapus, murid bisa retake deck ini satu kali lagi.');
+  if (!ok) return;
+  try {
+    const json = await api(`/api/admin/attempts/${attempt.id}`, { method: 'DELETE' });
+    toast(json.message, 'success');
+    await loadAttempts();
+  } catch (err) { toast(err.message, 'error'); }
+});
 $('#attemptDeckSelect').addEventListener('change', () =>
   loadAttempts().catch((e) => toast(e.message, 'error')));
 $('#refreshAttemptsBtn').addEventListener('click', () =>

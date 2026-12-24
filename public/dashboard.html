@@ -163,6 +163,35 @@
         </label>
         <div class="flex flex-wrap gap-2.5" id="markGroup"></div>
 
+        <div class="grid sm:grid-cols-2 gap-4 mt-6">
+          <div>
+            <label class="text-sm font-black" for="imageInput">
+              <i class="fa-solid fa-image mr-2 text-sky-400"></i>Upload Gambar Soal <span class="text-slate-400 font-bold">(opsional)</span>
+            </label>
+            <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="clay-input mt-2" />
+            <p class="text-xs text-slate-400 font-semibold mt-1.5">
+              PNG/JPG/WebP/GIF, maks 2 MB. Gambar otomatis dikompresi sebelum disimpan.
+            </p>
+            <div id="imagePreviewWrap" class="hidden mt-3">
+              <img id="imagePreview" alt="Preview gambar soal" class="w-full max-h-56 object-contain rounded-[1.3rem] bg-white shadow-inner" />
+              <button type="button" id="imageRemoveBtn" class="clay-btn bg-rose-100 text-xs font-black px-3.5 py-2 mt-2.5 text-rose-500">
+                <i class="fa-solid fa-trash mr-1"></i>Hapus Gambar
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-black" for="audioUrlInput">
+              <i class="fa-solid fa-headphones mr-2 text-violet-400"></i>URL MP3 Choukai <span class="text-slate-400 font-bold">(opsional)</span>
+            </label>
+            <input id="audioUrlInput" type="url" class="clay-input mt-2"
+              placeholder="https://.../choukai-01.mp3" />
+            <p class="text-xs text-slate-400 font-semibold mt-1.5">
+              Link langsung file .mp3 (boleh .m4a/.ogg/.wav). Murid memutarnya dari player di soal.
+            </p>
+            <audio id="audioPreview" controls preload="metadata" class="hidden w-full mt-3"></audio>
+          </div>
+        </div>
+
         <div class="mt-6">
           <label class="text-sm font-black" for="feedbackInput"><i class="fa-solid fa-lightbulb mr-2 text-amber-400"></i>Feedback / Pembahasan</label>
           <textarea id="feedbackInput" class="clay-input mt-2" rows="3"
@@ -501,9 +530,15 @@ function renderQuestions() {
         <span class="text-xs font-black bg-pink-100 text-pink-600 px-3 py-1.5 rounded-full">
           Soal ${i + 1}
         </span>
-        <span class="text-xs font-black bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full">${q.points} poin</span>
+        <span class="flex gap-1.5">
+          ${q.image_url ? '<span class="text-xs font-black bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-image mr-1"></i>Gambar</span>' : ''}
+          ${q.audio_url ? '<span class="text-xs font-black bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-headphones mr-1"></i>Choukai</span>' : ''}
+          <span class="text-xs font-black bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full">${q.points} poin</span>
+        </span>
       </div>
       <div class="rich-content mt-3.5 text-[.98rem]">${q.question_html}</div>
+      ${q.image_url ? `<img src="${escapeHtml(q.image_url)}" alt="Gambar soal" class="mt-3.5 w-full max-h-64 object-contain rounded-[1.3rem] bg-white shadow-inner" />` : ''}
+      ${q.audio_url ? `<audio controls preload="metadata" src="${escapeHtml(q.audio_url)}" class="w-full mt-3.5"></audio>` : ''}
       <ul class="mt-3.5 space-y-1.5 text-sm font-semibold">
         ${LETTERS.map((letter) => `
           <li class="rounded-xl px-3.5 py-2 ${letter === q.correct_option
@@ -536,12 +571,77 @@ async function loadQuestions() {
 $('#questionDeckSelect').addEventListener('change', () =>
   loadQuestions().catch((e) => toast(e.message, 'error')));
 
+
+// ---------------------------------------------------------------------------
+// Media soal: upload gambar (dikompresi di browser -> data URL) + URL MP3
+// ---------------------------------------------------------------------------
+let currentImageData = '';
+
+function showImagePreview(src) {
+  currentImageData = src || '';
+  $('#imagePreview').src = currentImageData;
+  $('#imagePreviewWrap').classList.toggle('hidden', !currentImageData);
+}
+
+function showAudioPreview(url) {
+  const player = $('#audioPreview');
+  player.src = url || '';
+  player.classList.toggle('hidden', !url);
+}
+
+$('#imageInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+    toast('File harus gambar PNG/JPG/WebP/GIF.', 'error');
+    e.target.value = '';
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    toast('Gambar terlalu besar. Pakai gambar di bawah 2 MB ya.', 'error');
+    e.target.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    // GIF dibiarkan apa adanya (animasi); format lain dikompresi ke JPEG
+    // maks lebar 1600px supaya ringan disimpan di database.
+    if (file.type === 'image/gif') { showImagePreview(reader.result); return; }
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1600 / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      showImagePreview(canvas.toDataURL('image/jpeg', 0.85));
+      toast('Gambar soal siap disimpan.', 'success');
+    };
+    img.onerror = () => toast('Gambar tidak bisa dibaca. Coba file lain.', 'error');
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+$('#imageRemoveBtn').addEventListener('click', () => {
+  $('#imageInput').value = '';
+  showImagePreview('');
+});
+
+$('#audioUrlInput').addEventListener('input', (e) => {
+  showAudioPreview(e.target.value.trim());
+});
+
 function resetQuestionForm() {
   $('#questionId').value = '';
   quill.setContents([]);
   LETTERS.forEach((letter) => { $('#option' + letter).value = ''; });
   document.querySelectorAll('input[name="correctOption"]').forEach((r) => { r.checked = false; });
   $('#feedbackInput').value = '';
+  $('#imageInput').value = '';
+  showImagePreview('');
+  $('#audioUrlInput').value = '';
+  showAudioPreview('');
   $('#pointsInput').value = 10;
   $('#questionFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-pink-400"></i>Buat Soal Pilihan Ganda';
   $('#questionSubmitLabel').textContent = 'Simpan Soal';
@@ -565,6 +665,8 @@ $('#questionForm').addEventListener('submit', async (e) => {
     option_d: $('#optionD').value.trim(),
     correct_option: correct,
     feedback: $('#feedbackInput').value.trim(),
+    image_url: currentImageData,
+    audio_url: $('#audioUrlInput').value.trim(),
     points: Number.parseInt($('#pointsInput').value, 10),
     // sort_order tidak dikirim: server menetapkan urutan otomatis 1, 2, 3, ...
   };
@@ -576,6 +678,9 @@ $('#questionForm').addEventListener('submit', async (e) => {
   if (!correct) return toast('Tandai satu jawaban benar (A/B/C/D).', 'error');
   if (!Number.isInteger(payload.points) || payload.points <= 0) {
     return toast('Bobot poin harus angka lebih dari 0.', 'error');
+  }
+  if (payload.audio_url && !/^https?:\/\/[^\s]+\.(mp3|m4a|ogg|wav)(\?[^\s]*)?$/i.test(payload.audio_url)) {
+    return toast('URL audio harus link langsung file .mp3 (atau .m4a/.ogg/.wav).', 'error');
   }
 
   const id = $('#questionId').value;
@@ -607,6 +712,10 @@ $('#questionList').addEventListener('click', async (e) => {
       r.checked = r.value === q.correct_option;
     });
     $('#feedbackInput').value = q.feedback || '';
+    $('#imageInput').value = '';
+    showImagePreview(q.image_url || '');
+    $('#audioUrlInput').value = q.audio_url || '';
+    showAudioPreview(q.audio_url || '');
     $('#pointsInput').value = q.points;
     $('#questionFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-sky-400"></i>Edit Soal';
     $('#questionSubmitLabel').textContent = 'Simpan Perubahan Soal';

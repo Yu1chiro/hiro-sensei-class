@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS questions (
   option_d       TEXT NOT NULL,
   correct_option CHAR(1) NOT NULL CHECK (correct_option IN ('A','B','C','D')),
   feedback       TEXT NOT NULL DEFAULT '',
+  image_url      TEXT NOT NULL DEFAULT '',
+  audio_url      TEXT NOT NULL DEFAULT '',
   points         INTEGER NOT NULL DEFAULT 10 CHECK (points > 0),
   sort_order     INTEGER NOT NULL DEFAULT 0,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -77,6 +79,8 @@ CREATE TABLE IF NOT EXISTS attempts (
 );
 
 -- Migrasi DB lama (aman dijalankan berulang)
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS audio_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_key TEXT;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_name_norm TEXT;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS fingerprint_hash TEXT;
@@ -100,7 +104,7 @@ async function initDb() {
 // ---------------------------------------------------------------------------
 // Middleware dasar
 // ---------------------------------------------------------------------------
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' })); // cukup untuk upload gambar soal (data URL terkompresi)
 app.use(express.urlencoded({ extended: true }));
 
 // Logo sertifikat ditaruh user di public/logo-left.png & public/logo-right.png
@@ -187,6 +191,42 @@ function deckPayload(body) {
   return { title, description, passScore, isPublished: Boolean(isPublished) };
 }
 
+
+/**
+ * Gambar soal: hasil upload dari dashboard berupa data URL terkompresi
+ * (JPEG/WebP/PNG/GIF), atau URL http(s) bila admin mengisi manual.
+ * Disimpan di kolom image_url — tanpa storage eksternal, arsitektur tetap sama.
+ */
+function cleanMediaImage(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(raw)) {
+    if (raw.length > 3_000_000) {
+      throw Object.assign(new Error('Gambar terlalu besar. Pakai gambar di bawah 2 MB ya.'), { status: 400 });
+    }
+    return raw.replace(/\s+/g, '');
+  }
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return raw.slice(0, 2000);
+  } catch { /* bukan URL valid */ }
+  throw Object.assign(new Error('Gambar soal tidak valid. Upload file gambar PNG/JPG/WebP/GIF.'), { status: 400 });
+}
+
+/** Audio choukai: URL file audio langsung (MP3/M4A/OGG/WAV), boleh ada query string. */
+function cleanMediaAudio(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    if ((url.protocol === 'http:' || url.protocol === 'https:')
+        && /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname)) {
+      return raw.slice(0, 2000);
+    }
+  } catch { /* bukan URL valid */ }
+  throw Object.assign(new Error('URL audio harus link langsung file .mp3 (atau .m4a/.ogg/.wav), contoh: https://.../choukai.mp3'), { status: 400 });
+}
+
 function questionPayload(body) {
   const questionHtml = cleanRichHtml(body.question_html ?? body.questionHtml);
   const options = {
@@ -197,6 +237,8 @@ function questionPayload(body) {
   };
   const correctOption = cleanText(body.correct_option ?? body.correctOption, 1).toUpperCase();
   const feedback = cleanText(body.feedback, 5000);
+  const imageUrl = cleanMediaImage(body.image_url ?? body.imageUrl);
+  const audioUrl = cleanMediaAudio(body.audio_url ?? body.audioUrl);
   const points = Number.parseInt(body.points ?? 10, 10);
   // Urutan soal TIDAK diatur admin: server yang menetapkan otomatis 1, 2, 3, ...
 
@@ -215,6 +257,8 @@ function questionPayload(body) {
     options,
     correctOption,
     feedback,
+    imageUrl,
+    audioUrl,
     points,
   };
 }
@@ -396,7 +440,7 @@ app.get('/api/decks/:id/quiz', asyncRoute(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
   }
   const qRes = await pool.query(
-    `SELECT id, question_html, option_a, option_b, option_c, option_d, points, sort_order
+    `SELECT id, question_html, option_a, option_b, option_c, option_d, image_url, audio_url, points, sort_order
      FROM questions WHERE deck_id = $1 ORDER BY sort_order ASC, id ASC`,
     [deckId]
   );
@@ -462,7 +506,7 @@ app.post('/api/check-result', asyncRoute(async (req, res) => {
 
   const qRes = await pool.query(
     `SELECT id, question_html, option_a, option_b, option_c, option_d,
-            correct_option, feedback, points
+            correct_option, feedback, image_url, audio_url, points
        FROM questions WHERE deck_id = $1 ORDER BY sort_order ASC, id ASC`,
     [deckId]
   );
@@ -656,13 +700,14 @@ app.post('/api/admin/decks/:id/questions', requireAdminApi, asyncRoute(async (re
   const inserted = await pool.query(
     `INSERT INTO questions
        (deck_id, question_html, option_a, option_b, option_c, option_d,
-        correct_option, feedback, points, sort_order)
-     SELECT $1::int, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::int,
+        correct_option, feedback, image_url, audio_url, points, sort_order)
+     SELECT $1::int, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text,
+            $9::text, $10::text, $11::int,
             COALESCE(MAX(sort_order), 0) + 1
      FROM questions WHERE deck_id = $1
      RETURNING *`,
     [deckId, q.questionHtml, q.options.A, q.options.B, q.options.C, q.options.D,
-     q.correctOption, q.feedback, q.points]
+     q.correctOption, q.feedback, q.imageUrl, q.audioUrl, q.points]
   );
   await resequenceQuestions(deckId);
   const { rows } = await pool.query('SELECT * FROM questions WHERE id = $1', [inserted.rows[0].id]);
@@ -674,10 +719,11 @@ app.put('/api/admin/questions/:id', requireAdminApi, asyncRoute(async (req, res)
   const { rows } = await pool.query(
     `UPDATE questions SET question_html = $1, option_a = $2, option_b = $3,
             option_c = $4, option_d = $5, correct_option = $6, feedback = $7,
-            points = $8, updated_at = NOW()
-     WHERE id = $9 RETURNING *`,
+            image_url = $8, audio_url = $9, points = $10, updated_at = NOW()
+     WHERE id = $11 RETURNING *`,
     [q.questionHtml, q.options.A, q.options.B, q.options.C, q.options.D,
-     q.correctOption, q.feedback, q.points, Number.parseInt(req.params.id, 10)]
+     q.correctOption, q.feedback, q.imageUrl, q.audioUrl, q.points,
+     Number.parseInt(req.params.id, 10)]
   );
   if (!rows.length) return res.status(404).json({ success: false, message: 'Soal tidak ditemukan.' });
   return res.json({ success: true, message: 'Soal berhasil diperbarui.', data: rows[0] });

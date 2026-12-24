@@ -175,18 +175,18 @@
         </div>
         <div>
           <label class="font-black text-sm" for="studentName"><i class="fa-solid fa-user mr-2 text-violet-400"></i>Nama Lengkap</label>
-          <input id="studentName" class="clay-input mt-2" placeholder="Contoh: Ayu Lestari" maxlength="120" autocomplete="name" />
+          <input id="studentName" class="clay-input mt-2" placeholder="Contoh: Suzuki" maxlength="120" autocomplete="name" />
         </div>
         <div>
           <label class="font-black text-sm" for="meetingLabel"><i class="fa-solid fa-calendar-day mr-2 text-pink-400"></i>Pertemuan Hari Ini</label>
-          <input id="meetingLabel" class="clay-input mt-2" placeholder="Contoh: Pertemuan 5 — Bab 12" maxlength="120" />
+          <input id="meetingLabel" class="clay-input mt-2" placeholder="Contoh: 3" maxlength="120" />
           <p id="todayLabel" class="text-xs text-slate-400 font-semibold mt-2"></p>
         </div>
 
         <div class="rounded-[1.4rem] bg-amber-50 border-2 border-amber-100 p-4 text-sm leading-relaxed text-amber-800">
           <p class="font-black"><i class="fa-solid fa-triangle-exclamation mr-2"></i>Aturan ujian</p>
           <ul class="list-disc pl-5 mt-1 space-y-1">
-            <li>Kerjakan dengan jujur.</li>
+           <li>Kerjakan dengan jujur.</li>
             <li>Jika merasa belum memahami silahkan tonton materi terlebih dahulu</li>
             <li>Test berjalan di mode layar penuh.</li>
             <li><strong>Setiap deck hanya bisa submit satu kali.</strong> Tidak ada retake ulang kecuali Sensei menghapus hasilmu di dashboard.</li>
@@ -231,6 +231,13 @@
         <span id="questionPoints" class="bg-sky-100 text-sky-600 text-xs font-black px-3.5 py-2 rounded-full"></span>
       </div>
       <div id="questionBody" class="rich-content mt-6"></div>
+      <img id="questionImage" alt="Gambar soal" class="hidden mt-5 w-full max-h-[420px] object-contain rounded-[1.4rem] bg-white shadow-inner" />
+      <div id="questionAudioWrap" class="hidden mt-5 rounded-[1.4rem] bg-violet-50 border-2 border-violet-100 p-4">
+        <p class="font-black text-violet-600 text-sm">
+          <i class="fa-solid fa-headphones mr-2"></i>聴解 Choukai — dengarkan audionya, lalu jawab
+        </p>
+        <audio id="questionAudio" controls preload="metadata" controlsList="nodownload" class="w-full mt-3"></audio>
+      </div>
       <div id="optionList" class="space-y-3.5 mt-8"></div>
     </article>
 
@@ -347,7 +354,7 @@
           <div class="cert-footer">
             <span id="certNo"></span>
             <span style="text-align:right">
-              <span class="cert-signature">Hiro Sensei</span><br />
+              <span class="cert-signature">Komang Sensei</span><br />
              Instructor
             </span>
           </div>
@@ -633,6 +640,14 @@ function renderQuestion() {
   $('#questionNumber').textContent = `Soal ${state.current + 1} dari ${state.questions.length}`;
   $('#questionPoints').innerHTML = `<i class="fa-solid fa-star mr-1"></i>${q.points} poin`;
   $('#questionBody').innerHTML = q.question_html; // HTML Quill dari admin
+  const questionImage = $('#questionImage');
+  questionImage.src = q.image_url || '';
+  questionImage.classList.toggle('hidden', !q.image_url);
+  const questionAudio = $('#questionAudio');
+  if (questionAudio.getAttribute('src') !== (q.audio_url || '')) {
+    questionAudio.src = q.audio_url || '';
+  }
+  $('#questionAudioWrap').classList.toggle('hidden', !q.audio_url);
   $('#answeredBadge').textContent = `${answeredCount()}/${state.questions.length} terjawab`;
   $('#progressBar').style.width = (answeredCount() / state.questions.length * 100) + '%';
 
@@ -741,7 +756,7 @@ function finishExam(result) {
     ? `Kerja bagus, ${result.student_name}. Sertifikat 合格 PASSED-mu ada di bawah — download dan simpan baik-baik ya.`
     : `${result.student_name}, skormu belum mencapai standar kelulusan. Sertifikat hasil 不合格 NOT PASSED ada di bawah; pelajari pembahasannya, lalu coba lagi.`;
   $('#resultScore').textContent = `${result.score} / ${result.total_score}`;
-  $('#resultPass').textContent = `≥ ${result.pass_score}`;
+  $('#resultPass').textContent = `${result.pass_score}`;
 
   // Sertifikat portrait selalu tampil: lulus = 合格 Passed, tidak lulus = 不合格 Not Passed.
   state.lastPassed = result.passed;
@@ -750,7 +765,7 @@ function finishExam(result) {
   $('#certDeck').textContent = result.deck_title;
   $('#certMeeting').textContent = result.meeting_label;
   $('#certScore').textContent = `${result.score}/${result.total_score}`;
-  $('#certPassScore').textContent = `≥ ${result.pass_score}`;
+  $('#certPassScore').textContent = `${result.pass_score}`;
   const correctCount = result.results.filter((r) => r.is_correct).length;
   $('#certCorrect').textContent = `${correctCount}/${result.results.length}`;
   $('#certTotal').textContent = `${result.score}/${result.total_score}`;
@@ -790,6 +805,8 @@ function finishExam(result) {
         </span>
       </div>
       <div class="rich-content mt-5">${q.question_html}</div>
+      ${q.image_url ? `<img src="${escapeHtml(q.image_url)}" alt="Gambar soal" class="mt-4 w-full max-h-[420px] object-contain rounded-[1.4rem] bg-white shadow-inner" />` : ''}
+      ${q.audio_url ? `<audio controls preload="metadata" src="${escapeHtml(q.audio_url)}" class="w-full mt-4"></audio>` : ''}
       <div class="grid sm:grid-cols-2 gap-2.5 mt-5">
         ${LETTERS.map((letter) => `
           <div class="rounded-2xl px-4 py-3 text-sm font-semibold leading-relaxed

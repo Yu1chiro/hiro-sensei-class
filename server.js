@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 const path = require('path');
 const crypto = require('crypto');
@@ -41,6 +40,7 @@ CREATE TABLE IF NOT EXISTS decks (
   description  TEXT NOT NULL DEFAULT '',
   pass_score   INTEGER NOT NULL DEFAULT 70 CHECK (pass_score >= 0),
   is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  access_pin   VARCHAR(20) NOT NULL DEFAULT '',
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS attempts (
 );
 
 -- Migrasi DB lama (aman dijalankan berulang)
+ALTER TABLE decks ADD COLUMN IF NOT EXISTS access_pin VARCHAR(20) NOT NULL DEFAULT '';
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS audio_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS student_key TEXT;
@@ -179,16 +180,26 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function cleanDeckPin(value) {
+  const pin = String(value ?? '').trim();
+  if (!pin) return '';
+  if (pin.length < 4 || pin.length > 20 || /\s/.test(pin)) {
+    throw Object.assign(new Error('PIN deck harus 4–20 karakter tanpa spasi.'), { status: 400 });
+  }
+  return pin;
+}
+
 function deckPayload(body) {
   const title = cleanText(body.title, 200);
   const description = cleanText(body.description, 2000);
   const passScore = Number.parseInt(body.pass_score ?? body.passScore ?? 70, 10);
   const isPublished = body.is_published ?? body.isPublished ?? true;
+  const accessPin = cleanDeckPin(body.access_pin ?? body.accessPin ?? '');
   if (!title) throw Object.assign(new Error('Judul deck wajib diisi.'), { status: 400 });
   if (!Number.isInteger(passScore) || passScore < 0) {
     throw Object.assign(new Error('Standar kelulusan harus angka 0 atau lebih.'), { status: 400 });
   }
-  return { title, description, passScore, isPublished: Boolean(isPublished) };
+  return { title, description, passScore, isPublished: Boolean(isPublished), accessPin };
 }
 
 
@@ -279,6 +290,18 @@ async function resequenceQuestions(deckId) {
 
 const DECK_SELECT = `
   SELECT d.id, d.title, d.description, d.pass_score, d.is_published,
+         (COALESCE(d.access_pin, '') <> '') AS is_protected,
+         d.created_at, d.updated_at,
+         COUNT(q.id)::int AS question_count,
+         COALESCE(SUM(q.points), 0)::int AS total_points
+  FROM decks d
+  LEFT JOIN questions q ON q.deck_id = d.id
+`;
+
+const DECK_ADMIN_SELECT = `
+  SELECT d.id, d.title, d.description, d.pass_score, d.is_published,
+         d.access_pin,
+         (COALESCE(d.access_pin, '') <> '') AS is_protected,
          d.created_at, d.updated_at,
          COUNT(q.id)::int AS question_count,
          COALESCE(SUM(q.points), 0)::int AS total_points
@@ -424,42 +447,122 @@ function alreadyTakenPayload(attempt) {
 // ---------------------------------------------------------------------------
 app.get('/api/decks', asyncRoute(async (req, res) => {
   const { rows } = await pool.query(
-    `${DECK_SELECT} WHERE d.is_published = TRUE GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.created_at, d.updated_at ORDER BY d.created_at DESC`
+    `${DECK_SELECT} WHERE d.is_published = TRUE GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.access_pin, d.created_at, d.updated_at ORDER BY d.created_at DESC`
   );
   res.json({ success: true, data: rows });
 }));
 
-/** Soal untuk dikerjakan: kunci jawaban & feedback TIDAK dikirim ke browser. */
+/**
+ * Soal untuk dikerjakan: kunci jawaban & feedback TIDAK dikirim ke browser.
+ * Bila deck diproteksi PIN, soal baru dikirim lewat POST /api/decks/:id/unlock.
+ */
 app.get('/api/decks/:id/quiz', asyncRoute(async (req, res) => {
   const deckId = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(deckId)) {
+    return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
+  }
   const deckRes = await pool.query(
-    `${DECK_SELECT} WHERE d.id = $1 AND d.is_published = TRUE GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.created_at, d.updated_at`,
+    `${DECK_ADMIN_SELECT} WHERE d.id = $1 AND d.is_published = TRUE GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.access_pin, d.created_at, d.updated_at`,
     [deckId]
   );
   if (!deckRes.rows.length) {
     return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
   }
+  const { access_pin: rawDeckPin, ...publicDeck } = deckRes.rows[0];
+  const deckPin = String(rawDeckPin || '').trim();
+
+  if (deckPin) {
+    return res.json({
+      success: true,
+      data: { deck: publicDeck, questions: [], pin_required: true },
+    });
+  }
+
   const qRes = await pool.query(
     `SELECT id, question_html, option_a, option_b, option_c, option_d, image_url, audio_url, points, sort_order
      FROM questions WHERE deck_id = $1 ORDER BY sort_order ASC, id ASC`,
     [deckId]
   );
-  return res.json({ success: true, data: { deck: deckRes.rows[0], questions: qRes.rows } });
+  return res.json({
+    success: true,
+    data: { deck: publicDeck, questions: qRes.rows, pin_required: false },
+  });
+}));
+
+/** Verifikasi PIN deck & kirim soal (dipanggil dari popup PIN di quiz.html). */
+app.post('/api/decks/:id/unlock', asyncRoute(async (req, res) => {
+  const deckId = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(deckId)) {
+    return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
+  }
+  const deckRes = await pool.query(
+    `${DECK_ADMIN_SELECT} WHERE d.id = $1 AND d.is_published = TRUE GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.access_pin, d.created_at, d.updated_at`,
+    [deckId]
+  );
+  if (!deckRes.rows.length) {
+    return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
+  }
+  const { access_pin: rawDeckPin, ...publicDeck } = deckRes.rows[0];
+  const deckPin = String(rawDeckPin || '').trim();
+
+  if (deckPin) {
+    const inputPin = String(req.body?.access_pin ?? req.body?.accessPin ?? '').trim();
+    if (!inputPin) {
+      return res.status(403).json({
+        success: false,
+        code: 'PIN_REQUIRED',
+        message: 'PIN deck wajib diisi dulu ya.',
+      });
+    }
+    if (!timingSafeEqualStr(inputPin, deckPin)) {
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_PIN',
+        message: 'PIN deck salah. Pastikan PIN dari Sensei benar ya.',
+      });
+    }
+  }
+
+  const qRes = await pool.query(
+    `SELECT id, question_html, option_a, option_b, option_c, option_d, image_url, audio_url, points, sort_order
+     FROM questions WHERE deck_id = $1 ORDER BY sort_order ASC, id ASC`,
+    [deckId]
+  );
+  return res.json({ success: true, data: { deck: publicDeck, questions: qRes.rows } });
 }));
 
 
-/** Cek sebelum mulai: deck ini sudah pernah dikerjakan murid ini? */
+/** Cek sebelum mulai: validasi PIN (jika deck diproteksi) + cek sudah pernah take. */
 app.post('/api/decks/:id/check-attempt', asyncRoute(async (req, res) => {
   const deckId = Number.parseInt(req.params.id, 10);
   const studentName = cleanText(req.body.student_name ?? req.body.studentName, 120);
   if (!studentName) return res.status(400).json({ success: false, message: 'Nama wajib diisi.' });
 
   const deckRes = await pool.query(
-    'SELECT id FROM decks WHERE id = $1 AND is_published = TRUE',
+    'SELECT id, access_pin FROM decks WHERE id = $1 AND is_published = TRUE',
     [deckId]
   );
   if (!deckRes.rows.length) {
     return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
+  }
+  const deckPin = String(deckRes.rows[0].access_pin || '').trim();
+
+  if (deckPin) {
+    const inputPin = String(req.body.access_pin ?? req.body.accessPin ?? '').trim();
+    if (!inputPin) {
+      return res.status(403).json({
+        success: false,
+        code: 'PIN_REQUIRED',
+        message: 'Deck ini dilindungi PIN. Masukkan PIN dari Sensei dulu ya.',
+      });
+    }
+    if (!timingSafeEqualStr(inputPin, deckPin)) {
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_PIN',
+        message: 'PIN deck salah atau sudah diubah oleh Sensei.',
+      });
+    }
   }
 
   const studentKey = getOrCreateStudentKey(req, res);
@@ -560,6 +663,18 @@ app.post('/api/decks/:id/submit', asyncRoute(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Deck tidak ditemukan / belum diterbitkan.' });
   }
   const deck = deckRes.rows[0];
+  const deckPin = String(deck.access_pin || '').trim();
+
+  if (deckPin) {
+    const inputPin = String(req.body.access_pin ?? req.body.accessPin ?? '').trim();
+    if (!inputPin || !timingSafeEqualStr(inputPin, deckPin)) {
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_PIN',
+        message: 'PIN deck tidak valid atau sudah diubah oleh Sensei. Masukkan PIN terbaru untuk mengirim jawaban.',
+      });
+    }
+  }
 
   const qRes = await pool.query(
     `SELECT id, correct_option, feedback, points
@@ -650,16 +765,19 @@ app.post('/api/decks/:id/submit', asyncRoute(async (req, res) => {
 // API admin (semua di bawah requireAdminApi)
 // ---------------------------------------------------------------------------
 app.get('/api/admin/decks', requireAdminApi, asyncRoute(async (req, res) => {
-  const { rows } = await pool.query(`${DECK_SELECT} GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.created_at, d.updated_at ORDER BY d.created_at DESC`);
+  const { rows } = await pool.query(
+    `${DECK_ADMIN_SELECT} GROUP BY d.id, d.title, d.description, d.pass_score, d.is_published, d.access_pin, d.created_at, d.updated_at ORDER BY d.created_at DESC`
+  );
   res.json({ success: true, data: rows });
 }));
 
 app.post('/api/admin/decks', requireAdminApi, asyncRoute(async (req, res) => {
   const d = deckPayload(req.body);
   const { rows } = await pool.query(
-    `INSERT INTO decks (title, description, pass_score, is_published)
-     VALUES ($1, $2, $3, $4) RETURNING *`,
-    [d.title, d.description, d.passScore, d.isPublished]
+    `INSERT INTO decks (title, description, pass_score, is_published, access_pin)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING *, (COALESCE(access_pin, '') <> '') AS is_protected`,
+    [d.title, d.description, d.passScore, d.isPublished, d.accessPin]
   );
   res.status(201).json({ success: true, message: 'Deck berhasil dibuat.', data: rows[0] });
 }));
@@ -668,9 +786,10 @@ app.put('/api/admin/decks/:id', requireAdminApi, asyncRoute(async (req, res) => 
   const d = deckPayload(req.body);
   const { rows } = await pool.query(
     `UPDATE decks SET title = $1, description = $2, pass_score = $3,
-            is_published = $4, updated_at = NOW()
-     WHERE id = $5 RETURNING *`,
-    [d.title, d.description, d.passScore, d.isPublished, Number.parseInt(req.params.id, 10)]
+            is_published = $4, access_pin = $5, updated_at = NOW()
+     WHERE id = $6
+     RETURNING *, (COALESCE(access_pin, '') <> '') AS is_protected`,
+    [d.title, d.description, d.passScore, d.isPublished, d.accessPin, Number.parseInt(req.params.id, 10)]
   );
   if (!rows.length) return res.status(404).json({ success: false, message: 'Deck tidak ditemukan.' });
   return res.json({ success: true, message: 'Deck berhasil diperbarui.', data: rows[0] });

@@ -115,6 +115,14 @@
           <input id="deckPassInput" type="number" min="0" step="1" value="70" class="clay-input mt-1.5" />
           <p class="text-xs text-slate-400 font-semibold mt-1.5">Contoh: total soal 80 poin, lulus bila skor ≥ 70.</p>
         </div>
+        <div>
+          <label class="text-sm font-black" for="deckPinInput">
+            <i class="fa-solid fa-lock mr-1.5 text-amber-500"></i>PIN Proteksi Deck <span class="text-slate-400 font-bold">(opsional)</span>
+          </label>
+          <input id="deckPinInput" type="text" maxlength="20" autocomplete="off"
+            placeholder="Kosongkan jika bebas / contoh: 123456" class="clay-input mt-1.5" />
+          <p class="text-xs text-slate-400 font-semibold mt-1.5">Bila diisi (4–20 karakter tanpa spasi), siswa wajib memasukkan PIN ini sebelum mulai quiz.</p>
+        </div>
         <label class="flex items-center gap-3 font-bold text-sm cursor-pointer select-none">
           <input id="deckPublishedInput" type="checkbox" checked class="w-5 h-5 accent-violet-500" />
           Terbitkan (tampil di halaman utama)
@@ -386,6 +394,9 @@ function renderDecks() {
           <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full">${deck.question_count} soal</span>
           <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full">Total ${deck.total_points} poin</span>
           <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full">Lulus ≥ ${deck.pass_score}</span>
+          ${deck.is_protected
+            ? `<span class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full"><i class="fa-solid fa-lock mr-1"></i>PIN: ${escapeHtml(deck.access_pin)}</span>`
+            : ''}
         </div>
         <div class="flex flex-wrap gap-2.5 mt-5">
           <button class="clay-btn bg-gradient-to-r from-violet-400 to-pink-400 text-white text-sm font-black px-4 py-2.5"
@@ -429,6 +440,7 @@ function resetDeckForm() {
   $('#deckForm').reset();
   $('#deckId').value = '';
   $('#deckPassInput').value = 70;
+  $('#deckPinInput').value = '';
   $('#deckPublishedInput').checked = true;
   $('#deckFormTitle').innerHTML = '<i class="fa-solid fa-plus mr-2 text-violet-400"></i>Buat Deck Baru';
   $('#deckSubmitLabel').textContent = 'Simpan Deck';
@@ -443,11 +455,15 @@ $('#deckForm').addEventListener('submit', async (e) => {
     title: $('#deckTitleInput').value.trim(),
     description: $('#deckDescInput').value.trim(),
     pass_score: Number.parseInt($('#deckPassInput').value, 10),
+    access_pin: $('#deckPinInput').value.trim(),
     is_published: $('#deckPublishedInput').checked,
   };
   if (!payload.title) return toast('Judul deck wajib diisi.', 'error');
   if (!Number.isInteger(payload.pass_score) || payload.pass_score < 0) {
     return toast('Standar kelulusan harus angka 0 atau lebih.', 'error');
+  }
+  if (payload.access_pin && (payload.access_pin.length < 4 || payload.access_pin.length > 20 || /\s/.test(payload.access_pin))) {
+    return toast('PIN deck harus 4–20 karakter tanpa spasi.', 'error');
   }
   try {
     const json = await api(id ? `/api/admin/decks/${id}` : '/api/admin/decks', {
@@ -480,6 +496,7 @@ $('#deckList').addEventListener('click', async (e) => {
     $('#deckTitleInput').value = deck.title;
     $('#deckDescInput').value = deck.description || '';
     $('#deckPassInput').value = deck.pass_score;
+    $('#deckPinInput').value = deck.access_pin || '';
     $('#deckPublishedInput').checked = Boolean(deck.is_published);
     $('#deckFormTitle').innerHTML = '<i class="fa-solid fa-pen mr-2 text-sky-400"></i>Edit Deck';
     $('#deckSubmitLabel').textContent = 'Simpan Perubahan';

@@ -198,10 +198,11 @@ async function loadDecks() {
           <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-list-check mr-1"></i>${deck.question_count} soal</span>
           <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-star mr-1"></i>Total ${deck.total_points} poin</span>
           <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-flag mr-1"></i>Lulus ≥ ${deck.pass_score}</span>
+          ${deck.is_protected ? '<span class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full"><i class="fa-solid fa-lock mr-1"></i>Wajib PIN</span>' : ''}
         </div>
         <a href="/quiz?deck=${deck.id}"
            class="clay-btn mt-5 text-center bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3.5 px-5">
-          Mulai Quiz <i class="fa-solid fa-arrow-right ml-2"></i>
+          ${deck.is_protected ? '<i class="fa-solid fa-lock mr-2"></i>' : ''}Mulai Quiz <i class="fa-solid fa-arrow-right ml-2"></i>
         </a>
       </article>`).join('');
   } catch (err) {

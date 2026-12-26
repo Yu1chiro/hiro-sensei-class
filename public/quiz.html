@@ -144,6 +144,35 @@
   </div>
 </div>
 
+<!-- Popup Modal PIN Proteksi Deck -->
+<div id="pinModal" class="fixed inset-0 z-[9500] bg-violet-950/45 backdrop-blur-sm hidden items-center justify-center px-5">
+  <form id="pinModalForm" class="clay max-w-md w-full p-7 text-center" autocomplete="off">
+    <div class="w-16 h-16 mx-auto rounded-[1.4rem] bg-gradient-to-br from-amber-200 to-pink-200 flex items-center justify-center text-2xl text-amber-700 shadow-inner mb-3">
+      <i class="fa-solid fa-lock"></i>
+    </div>
+    <h3 class="text-xl font-black">Deck Dilindungi PIN</h3>
+    <p id="pinModalDeck" class="text-sm font-bold text-violet-500 mt-1 break-words"></p>
+    <p id="pinModalDesc" class="text-sm text-slate-500 mt-2 leading-relaxed">
+      Masukkan PIN dari Sensei untuk membuka soal ujian ini.
+    </p>
+    <div class="relative mt-5 text-left">
+      <input id="pinModalInput" type="password" maxlength="20" autocomplete="off"
+        placeholder="Masukkan PIN deck" class="clay-input pr-12 text-center tracking-widest" />
+      <button type="button" id="togglePinModalBtn" aria-label="Tampilkan PIN"
+        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-violet-500 px-2 py-1">
+        <i class="fa-solid fa-eye"></i>
+      </button>
+    </div>
+    <p id="pinModalError" class="hidden mt-3 text-xs font-bold text-rose-500 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+    <div class="flex gap-3 mt-6">
+      <button type="button" id="pinModalCancel" class="clay-btn flex-1 bg-white font-black py-3 text-violet-600">Tutup</button>
+      <button type="submit" id="pinModalSubmit" class="clay-btn flex-1 bg-gradient-to-r from-violet-400 to-pink-400 text-white font-black py-3">
+        <i class="fa-solid fa-unlock mr-1.5"></i>Buka Soal
+      </button>
+    </div>
+  </form>
+</div>
+
 <!-- Modal konfirmasi submit (custom, bukan alert bawaan) -->
 <div id="confirmModal" class="fixed inset-0 z-[9000] bg-violet-950/45 backdrop-blur-sm hidden items-center justify-center px-5">
   <div class="clay max-w-md w-full p-7 text-center">
@@ -493,6 +522,8 @@ const state = {
   current: 0,
   studentName: '',
   meetingLabel: '',
+  accessPin: '',        // PIN deck di memori saja selama sesi halaman ini
+  pinModalMode: 'unlock', // 'unlock' | 'submit'
   examActive: false,    // true hanya selama ujian berjalan (anti-cheat aktif)
   enteredFullscreen: false,
   graceUntil: 0,        // abaikan blur sesaat setelah mulai (transisi fullscreen)
@@ -508,11 +539,116 @@ function showView(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function renderDeckMeta() {
+  if (!state.deck) return;
+  const totalQuestions = Number(state.deck.question_count ?? state.questions.length);
+  const isProtected = Boolean(state.deck.is_protected);
+  const unlocked = isProtected && state.questions.length > 0 && Boolean(state.accessPin);
+  $('#deckMeta').innerHTML = `
+    <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-list-check mr-1"></i>${totalQuestions} soal</span>
+    <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-star mr-1"></i>Total ${state.deck.total_points} poin</span>
+    <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-flag mr-1"></i>Lulus ≥ ${state.deck.pass_score} poin</span>
+    ${isProtected
+      ? (unlocked
+          ? '<span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-lock-open mr-1"></i>PIN Terbuka</span>'
+          : '<span class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full"><i class="fa-solid fa-lock mr-1"></i>Wajib PIN</span>')
+      : ''}`;
+}
+
+// ---------------------------------------------------------------------------
+// Popup Modal PIN
+// ---------------------------------------------------------------------------
+function openPinModal(errorMessage = '', options = {}) {
+  state.pinModalMode = options.forSubmit ? 'submit' : 'unlock';
+  $('#pinModalDeck').textContent = state.deck ? state.deck.title : '';
+  $('#pinModalDesc').textContent = state.pinModalMode === 'submit'
+    ? 'Masukkan PIN terbaru dari Sensei untuk mengirim jawabanmu.'
+    : 'Masukkan PIN dari Sensei untuk membuka soal ujian ini.';
+  $('#pinModalInput').value = '';
+  $('#pinModalInput').type = 'password';
+  $('#togglePinModalBtn').innerHTML = '<i class="fa-solid fa-eye"></i>';
+  if (errorMessage) {
+    $('#pinModalError').textContent = errorMessage;
+    $('#pinModalError').classList.remove('hidden');
+  } else {
+    $('#pinModalError').classList.add('hidden');
+  }
+  const modal = $('#pinModal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  setTimeout(() => $('#pinModalInput').focus(), 50);
+}
+
+function closePinModal() {
+  const modal = $('#pinModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+}
+
+$('#togglePinModalBtn').addEventListener('click', () => {
+  const input = $('#pinModalInput');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('#togglePinModalBtn').innerHTML = `<i class="fa-solid ${show ? 'fa-eye-slash' : 'fa-eye'}"></i>`;
+});
+
+$('#pinModalCancel').addEventListener('click', closePinModal);
+
+$('#pinModalForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.deck) return;
+  const pin = $('#pinModalInput').value.trim();
+  if (!pin) {
+    $('#pinModalError').textContent = 'Masukkan PIN deck terlebih dahulu.';
+    $('#pinModalError').classList.remove('hidden');
+    $('#pinModalInput').focus();
+    return;
+  }
+  const btn = $('#pinModalSubmit');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Mengecek…';
+  try {
+    const res = await fetch(`/api/decks/${state.deck.id}/unlock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_pin: pin }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      $('#pinModalError').textContent = json.message || 'PIN deck salah. Pastikan PIN dari Sensei benar ya.';
+      $('#pinModalError').classList.remove('hidden');
+      $('#pinModalInput').select();
+      return;
+    }
+    state.accessPin = pin;
+    if (state.pinModalMode !== 'submit') {
+      state.questions = json.data.questions || [];
+    }
+    $('#pinModalError').classList.add('hidden');
+    closePinModal();
+    renderDeckMeta();
+    if (state.pinModalMode === 'submit') {
+      toast('PIN diperbarui. Klik Submit lagi untuk mengirim jawaban.', 'success');
+    } else {
+      toast('PIN benar! Soal siap dikerjakan.', 'success');
+    }
+  } catch (err) {
+    $('#pinModalError').textContent = err.message || 'Gagal memverifikasi PIN. Coba lagi.';
+    $('#pinModalError').classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Muat deck
 // ---------------------------------------------------------------------------
 async function loadDeck(deckId) {
   $('#startBtn').disabled = true;
+  state.accessPin = '';
+  closePinModal();
+  $('#alreadyTakenBox').classList.add('hidden');
+
   const res = await fetch('/api/decks/' + deckId + '/quiz');
   const json = await res.json();
   if (!res.ok || !json.success) throw new Error(json.message || 'Deck gagal dimuat.');
@@ -521,18 +657,21 @@ async function loadDeck(deckId) {
   state.answers = {};
   state.current = 0;
 
+  const totalQuestions = Number(state.deck.question_count ?? state.questions.length);
+  const isProtected = Boolean(state.deck.is_protected);
+
   $('#deckTitle').textContent = state.deck.title;
   $('#deckDesc').textContent = state.deck.description || '';
-  $('#deckMeta').innerHTML = `
-    <span class="bg-violet-100 text-violet-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-list-check mr-1"></i>${state.questions.length} soal</span>
-    <span class="bg-sky-100 text-sky-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-star mr-1"></i>Total ${state.deck.total_points} poin</span>
-    <span class="bg-emerald-100 text-emerald-600 px-3 py-1.5 rounded-full"><i class="fa-solid fa-flag mr-1"></i>Lulus ≥ ${state.deck.pass_score} poin</span>`;
+  renderDeckMeta();
 
-  if (!state.questions.length) {
+  if (!totalQuestions) {
     toast('Deck ini belum punya soal. Hubungi Sensei ya.', 'error');
     return;
   }
   $('#startBtn').disabled = false;
+  if (isProtected && !state.questions.length) {
+    openPinModal();
+  }
 }
 
 async function init() {
@@ -563,9 +702,16 @@ init();
 // ---------------------------------------------------------------------------
 $('#identityForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const isProtected = Boolean(state.deck?.is_protected);
+  const totalQuestions = Number(state.deck?.question_count ?? state.questions.length);
+  if (!state.deck || !totalQuestions) return toast('Deck belum siap.', 'error');
+  if (isProtected && (!state.accessPin || !state.questions.length)) {
+    openPinModal('Masukkan PIN deck dari Sensei untuk membuka soal.');
+    return;
+  }
+
   const name = $('#studentName').value.trim();
   const meeting = $('#meetingLabel').value.trim();
-  if (!state.deck || !state.questions.length) return toast('Deck belum siap.', 'error');
   if (!name) return toast('Nama wajib diisi dulu ya.', 'error');
   if (!meeting) return toast('Pertemuan hari ini wajib diisi dulu ya.', 'error');
 
@@ -578,9 +724,20 @@ $('#identityForm').addEventListener('submit', async (e) => {
     const checkRes = await fetch(`/api/decks/${state.deck.id}/check-attempt`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ student_name: name, ...(await deviceIdentity()) }),
+      body: JSON.stringify({
+        student_name: name,
+        ...(isProtected ? { access_pin: state.accessPin } : {}),
+        ...(await deviceIdentity()),
+      }),
     });
     const checkJson = await checkRes.json().catch(() => ({}));
+    if (checkRes.status === 403 && (checkJson.code === 'INVALID_PIN' || checkJson.code === 'PIN_REQUIRED')) {
+      state.accessPin = '';
+      state.questions = [];
+      renderDeckMeta();
+      openPinModal(checkJson.message || 'PIN deck sudah diubah oleh Sensei. Masukkan PIN terbaru.');
+      return;
+    }
     if (checkRes.status === 409 || checkJson.code === 'ALREADY_TAKEN') {
       const taken = checkJson.data || {};
       const when = taken.created_at
@@ -695,6 +852,12 @@ $('#nextBtn').addEventListener('click', () => {
 // Submit + hasil + sertifikat
 // ---------------------------------------------------------------------------
 $('#submitBtn').addEventListener('click', () => {
+  if (state.deck?.is_protected && !state.accessPin) {
+    state.examActive = false;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    openPinModal('Masukkan PIN terbaru dari Sensei untuk mengirim jawabanmu.', { forSubmit: true });
+    return;
+  }
   const unanswered = state.questions.length - answeredCount();
   $('#confirmText').textContent = unanswered > 0
     ? `Masih ada ${unanswered} soal yang belum dijawab. Soal kosong dihitung 0 poin. Tetap submit?`
@@ -721,10 +884,19 @@ $('#confirmOk').addEventListener('click', async () => {
         student_name: state.studentName,
         meeting_label: state.meetingLabel,
         answers: state.answers,
+        ...(state.deck.is_protected ? { access_pin: state.accessPin } : {}),
         ...(await deviceIdentity()),
       }),
     });
     const json = await res.json();
+    if (res.status === 403 && (json.code === 'INVALID_PIN' || json.code === 'PIN_REQUIRED')) {
+      state.examActive = false;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      state.accessPin = '';
+      openPinModal(json.message || 'PIN deck sudah diubah oleh Sensei. Masukkan PIN terbaru untuk mengirim jawaban.', { forSubmit: true });
+      toast('PIN deck berubah. Masukkan PIN terbaru.', 'error');
+      return;
+    }
     if (res.status === 409 || json.code === 'ALREADY_TAKEN') {
       state.examActive = false;
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
